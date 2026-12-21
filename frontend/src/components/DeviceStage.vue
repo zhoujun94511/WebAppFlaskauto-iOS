@@ -1,69 +1,138 @@
 <template>
-  <article v-if="!compact" ref="cardEl" class="device-card" :class="{ live }" :style="{ '--card-aspect': aspect }">
-    <header class="device-card-head">
-      <span class="device-card-title">{{ deviceName }}</span>
-      <span class="device-card-chip" :class="live ? 'on' : 'off'">
-        <span class="dot" />{{ chipText }}
-      </span>
-    </header>
+  <div v-if="!compact" class="stage-rig">
+    <article ref="cardEl" class="device-card" :class="{ live }" :style="{ '--card-aspect': aspect }">
+      <header class="device-card-head">
+        <span class="device-card-title">{{ deviceName }}</span>
+        <span class="device-card-chip" :class="live ? 'on' : 'off'">
+          <span class="dot" />{{ chipText }}
+        </span>
+      </header>
 
-    <DeviceScreen
-      :udid="udid"
-      :frame="mode === 'jpeg' ? stream.frame.value : ''"
-      :stream="mode === 'webrtc' ? rtc.stream.value : null"
-      :hevc="mode === 'hevc'"
-      :rtc-control="mode === 'webrtc' ? rtc.sendControl : null"
-      :on-media="onMedia"
-    />
+      <DeviceScreen
+        :udid="udid"
+        :frame="mode === 'jpeg' ? stream.frame.value : ''"
+        :stream="mode === 'webrtc' ? rtc.stream.value : null"
+        :hevc="mode === 'hevc'"
+        :continuous-touch="mode === 'hevc' && device?.control_backend === 'coredevice'"
+        :rtc-control="mode === 'webrtc' ? rtc.sendControl : null"
+        :on-media="onMedia"
+      />
 
-    <footer class="device-card-actions">
-      <button class="card-action" :title="t('control.home')" @click="ctrl.pressButton('home')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9" /><path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10" /></svg>
-      </button>
-      <button class="card-action" :title="t('control.lock')" @click="ctrl.pressButton('lock')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-      </button>
-      <!-- D-pad — summoned as a floating pad above the footer (mirrors Android's popover navpad) -->
-      <button class="card-action" :class="{ active: dpadOpen }" :title="t('quick.dpad')" @click="dpadOpen = !dpadOpen">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
-      </button>
-      <span class="card-action-spacer" />
-      <button class="card-action" :title="t('control.volUp')" @click="ctrl.pressButton('volumeup')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M16 9a4 4 0 0 1 0 6" /><path d="M19.5 6.5a8 8 0 0 1 0 11" /></svg>
-      </button>
-      <button class="card-action" :title="t('control.volDown')" @click="ctrl.pressButton('volumedown')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M16 9a4 4 0 0 1 0 6" /></svg>
-      </button>
-      <!-- "更多" — reveals the right-side control drawer (control/automation/apps/files/logs) -->
-      <button class="card-action" :class="{ active: moreOpen }" :title="t('control.more')" @click="emit('toggle-more')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="8" x2="20" y2="8" /><line x1="4" y1="16" x2="20" y2="16" /><circle cx="9" cy="8" r="2" fill="currentColor" stroke="none" /><circle cx="15" cy="16" r="2" fill="currentColor" stroke="none" /></svg>
-      </button>
-    </footer>
+      <p v-if="activeError" class="banner err" style="margin: 6px 0 0; border-radius: 8px">
+        {{ activeError }}
+      </p>
 
-    <p v-if="hevc.error.value || rtc.error.value || stream.error.value" class="banner err" style="margin: 0; border-radius: 0">
-      {{ hevc.error.value || rtc.error.value || stream.error.value }}
-    </p>
+      <!-- MJPEG fallback (Socket.IO) provider/fps knobs — only when WebRTC is off -->
+      <StreamPanel
+        v-if="mode === 'jpeg'"
+        :running="stream.running.value"
+        :connected="connected"
+        :active-provider="stream.provider.value"
+        :live-fps="stream.fps.value"
+        :error="stream.error.value"
+        @start="(o) => stream.start(o.provider, o.fps)"
+        @stop="stream.stop()"
+      />
+    </article>
 
-    <!-- MJPEG fallback (Socket.IO) provider/fps knobs — only when WebRTC is off -->
-    <StreamPanel
-      v-if="mode === 'jpeg'"
-      :running="stream.running.value"
-      :connected="connected"
-      :active-provider="stream.provider.value"
-      :live-fps="stream.fps.value"
-      :error="stream.error.value"
-      @start="(o) => stream.start(o.provider, o.fps)"
-      @stop="stream.stop()"
-    />
-  </article>
+    <!-- Sonic Cloud / BrowserStack Floating Vertical Hardware Action Rail -->
+    <div class="hw-rail" role="toolbar" aria-label="device hardware controls">
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" @click="ctrl.pressButton('home')">
+            <Home :size="16" />
+          </button>
+        </template>
+        {{ t("control.home") }}
+      </NTooltip>
 
-  <!-- compact (grid tile): bare screen only -->
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" @click="ctrl.pressButton('lock')">
+            <Lock :size="16" />
+          </button>
+        </template>
+        {{ t("control.lock") }}
+      </NTooltip>
+
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" @click="ctrl.pressButton('unlock')">
+            <LockOpen :size="16" />
+          </button>
+        </template>
+        {{ t("control.unlock") }}
+      </NTooltip>
+
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" :class="{ active: dpadOpen }" @click="dpadOpen = !dpadOpen">
+            <Gamepad2 :size="16" />
+          </button>
+        </template>
+        {{ t("quick.dpad") }}
+      </NTooltip>
+
+      <span class="hw-sep" />
+
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" @click="ctrl.pressButton('volumeup')">
+            <Volume2 :size="16" />
+          </button>
+        </template>
+        {{ t("control.volUp") }}
+      </NTooltip>
+
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" @click="ctrl.pressButton('volumedown')">
+            <Volume1 :size="16" />
+          </button>
+        </template>
+        {{ t("control.volDown") }}
+      </NTooltip>
+
+      <NTooltip v-if="audio.active.value || device?.capabilities?.audio_supported" placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" :class="{ active: !audio.muted.value }" @click="audio.toggleMute()">
+            <VolumeX v-if="audio.muted.value" :size="16" />
+            <Headphones v-else :size="16" />
+          </button>
+        </template>
+        {{ audio.muted.value ? t("control.audioUnmute") : t("control.audioMute") }}
+      </NTooltip>
+
+      <NTooltip v-if="device?.capabilities?.stealth_dim" placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" :class="{ active: dimmed }" @click="toggleStealthDim">
+            <Moon :size="16" />
+          </button>
+        </template>
+        {{ dimmed ? t("control.stealthDimOff") : t("control.stealthDimOn") }}
+      </NTooltip>
+
+      <span class="hw-sep" />
+
+      <NTooltip placement="right" trigger="hover">
+        <template #trigger>
+          <button class="hw-btn" :class="{ active: moreOpen }" @click="emit('toggle-more')">
+            <SlidersHorizontal :size="16" />
+          </button>
+        </template>
+        {{ t("control.more") }}
+      </NTooltip>
+    </div>
+  </div>
+
+  <!-- compact (grid tile): bare screen only; CoreDevice grid tiles are read-only previews -->
   <DeviceScreen
     v-else
     :udid="udid"
     :frame="mode === 'jpeg' ? stream.frame.value : ''"
     :stream="mode === 'webrtc' ? rtc.stream.value : null"
     :hevc="false"
+    :interactive="device?.control_backend !== 'coredevice'"
     :rtc-control="mode === 'webrtc' ? rtc.sendControl : null"
   />
 
@@ -96,16 +165,43 @@
 
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { NTooltip } from "naive-ui";
+import {
+  Gamepad2,
+  Headphones,
+  Home,
+  Lock,
+  LockOpen,
+  Moon,
+  SlidersHorizontal,
+  Volume1,
+  Volume2,
+  VolumeX,
+} from "lucide-vue-next";
 import DeviceScreen from "./DeviceScreen.vue";
 import StreamPanel from "./StreamPanel.vue";
 import { useStream } from "../composables/useStream";
 import { useWebRTC } from "../composables/useWebRTC";
 import { useHevcStream, browserSupportsHevc, iosSupportsHevc } from "../composables/useHevcStream";
+import { useAudioStream } from "../composables/useAudioStream";
 import { useDevices } from "../composables/useDevices";
 import { useControl } from "../composables/useControl";
+import { useSocket } from "../composables/useSocket";
+import { controlApi } from "../api/control";
+import { useToast } from "../composables/useToast";
 import { useUiI18n } from "../composables/useUiI18n";
 
 const { t } = useUiI18n();
+const { push: toast } = useToast();
+const { on: onSocket } = useSocket();
+let lastCtlErrAt = 0;
+const offCtlErr = onSocket("control:error", (d) => {
+  if (!d || (d.udid && d.udid !== props.udid)) return;
+  const now = performance.now();
+  if (now - lastCtlErrAt < 2000) return;
+  lastCtlErrAt = now;
+  toast(d.message || t("control.touchFailed"), "err");
+});
 
 const props = defineProps({
   udid: { type: String, required: true },
@@ -120,7 +216,28 @@ const { devices, webrtcEnabled, hevcAvailable } = useDevices();
 const stream = useStream(props.udid);
 const rtc = useWebRTC(props.udid);
 const hevc = useHevcStream(props.udid);
+const audio = useAudioStream(props.udid, { enabled: !props.compact });
 const ctrl = useControl(props.udid);
+const dimmed = ref(false);
+
+watch(
+  () => props.connected,
+  (isConn) => {
+    if (!isConn) {
+      dimmed.value = false;
+      audio.stop();
+    }
+  },
+);
+
+async function toggleStealthDim() {
+  try {
+    const res = await controlApi.stealthDim(props.udid);
+    dimmed.value = !!res?.dimmed;
+  } catch (e) {
+    toast(e?.message || t("control.stealthDimFailed"), "err");
+  }
+}
 // "" until health + connect decide. Grid never uses HEVC.
 const mode = ref("");
 
@@ -139,8 +256,17 @@ function useWebRtc() {
 }
 
 function leaveHevc(serverProvider) {
-  // Server already moved to MJPEG/screenshot: keep that socket stream unless
-  // WebRTC is on, in which case WebRTC owns the JPEG provider itself.
+  hevc.error.value = "";
+  // CoreDevice mode has no WDA MJPEG server — never switch to WebRTC here
+  // (which would kill any recovering HEVC stream). Use screenshot fallback.
+  if (device.value?.control_backend === "coredevice") {
+    mode.value = "jpeg";
+    if (serverProvider !== "screenshot" && !stream.running.value) {
+      stream.start("screenshot");
+    }
+    return;
+  }
+  // WDA mode: server moved to MJPEG/screenshot; switch to WebRTC when enabled.
   if (webrtcEnabled.value) {
     stream.stop();
     useWebRtc();
@@ -249,6 +375,12 @@ const live = computed(() => {
   if (mode.value === "webrtc") return rtc.running.value;
   return stream.running.value;
 });
+const activeError = computed(() => {
+  if (mode.value === "hevc") return hevc.error.value;
+  if (mode.value === "webrtc") return rtc.error.value;
+  if (mode.value === "jpeg") return stream.error.value;
+  return hevc.error.value || rtc.error.value || stream.error.value;
+});
 const chipText = computed(() => {
   if (mode.value === "hevc") {
     return hevc.running.value ? t("stream.live") + " · HEVC" : t("stream.connecting");
@@ -261,7 +393,14 @@ const chipText = computed(() => {
 
 async function pickTransport() {
   if (!props.connected || mode.value) return;
-  // Single-device stage only. The grid stays on MJPEG/WebRTC.
+  // CoreDevice grid tiles use lightweight screenshot polling directly (avoids
+  // pointless WebRTC libx264 re-encoding of screenshots; click tile to open HEVC).
+  if (props.compact && device.value?.control_backend === "coredevice") {
+    mode.value = "jpeg";
+    if (!stream.running.value) stream.start("screenshot");
+    return;
+  }
+  // Single-device stage only. The grid stays on MJPEG/WebRTC for WDA devices.
   const version = device.value?.ios_version || "";
   if (!props.compact && hevcAvailable.value === true && iosSupportsHevc(version)) {
     const ok = await browserSupportsHevc();
@@ -271,8 +410,24 @@ async function pickTransport() {
       hevc.start();
       return;
     }
+    // Browser cannot decode HEVC (most commonly non-HTTPS LAN IP where Chrome
+    // disables WebCodecs). For CoreDevice, use crisp screenshot frames instead
+    // of blurry WebRTC libx264 re-encoding of screenshots.
+    if (device.value?.control_backend === "coredevice") {
+      mode.value = "jpeg";
+      if (!stream.running.value) stream.start("screenshot");
+      if (!window.isSecureContext) {
+        toast(t("stream.lanHttpFallback"), "err");
+      }
+      return;
+    }
   }
   if (!props.compact && hevcAvailable.value === null) return;
+  if (device.value?.control_backend === "coredevice") {
+    mode.value = "jpeg";
+    if (!stream.running.value) stream.start("screenshot");
+    return;
+  }
   if (webrtcEnabled.value) useWebRtc();
   else useJpeg();
 }
@@ -293,6 +448,7 @@ watch([hevcAvailable, webrtcEnabled], () => {
 });
 
 onUnmounted(() => {
+  offCtlErr();
   hevc.stop();
   hevc.dispose();
   stream.stop();
@@ -304,6 +460,55 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.stage-rig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+  max-height: 100%;
+}
+.hw-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.hw-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.hw-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-strong);
+  border-color: var(--border);
+}
+.hw-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: transparent;
+}
+.hw-sep {
+  width: 18px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
 /* Floating D-pad — fixed-positioned (coords set in JS), anchored beside the card
    so it never covers the screen. No center action: the hub is a visual anchor. */
 .dpad-pop {

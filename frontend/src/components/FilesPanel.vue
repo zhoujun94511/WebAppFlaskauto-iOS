@@ -1,62 +1,110 @@
 <template>
-  <div class="card">
-    <div class="row" style="justify-content: space-between; gap: 8px">
-      <strong>{{ t("files.title") }}</strong>
-      <button class="ghost-sm" :disabled="loading" @click="list">{{ loading ? "…" : t("files.refresh") }}</button>
-    </div>
-
-    <!-- Path / root selector -->
-    <div class="block">
-      <label class="muted">{{ t("files.mediaRoot") }}</label>
-      <div class="row">
-        <input v-model="path" style="flex: 1; min-width: 0" :placeholder="t('files.pathPlaceholder')" @keyup.enter="list" />
-        <button @click="list" :disabled="loading">{{ t("files.list") }}</button>
-      </div>
-    </div>
-
-    <p v-if="error" class="banner err">{{ error }}</p>
-
-    <!-- Interactive file tree: folders expand/collapse, files download on click. -->
-    <template v-if="nodes.length">
-      <div class="row" style="justify-content: space-between; margin-top: 10px">
-        <span class="muted browse-hint">{{ t("files.browseHint") }}</span>
-        <button v-if="anyExpanded" class="link-btn" @click="collapseAll">{{ t("files.collapseAll") }}</button>
-      </div>
-      <div class="tree">
-        <div
-          v-for="row in visibleRows"
-          :key="row.node.path"
-          class="tree-row"
-          :class="{ dir: row.node.isDir }"
-          :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }"
-          @click="onRow(row.node)"
+  <div class="files-pane">
+    <!-- Top path bar -->
+    <div class="files-bar">
+      <NInputGroup style="flex: 1; min-width: 0">
+        <NInput
+          v-model:value="path"
+          size="small"
+          clearable
+          :placeholder="t('files.pathPlaceholder')"
+          @keyup.enter="list"
         >
-          <span class="twist">{{ row.node.isDir ? (row.node.expanded ? "▾" : "▸") : "" }}</span>
-          <svg v-if="row.node.isDir" class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-          <svg v-else class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
-          <span class="tname">{{ row.node.name }}</span>
-          <span v-if="!row.node.isDir" class="rowacts">
-            <svg v-if="canPreview(row.node.name)" class="act" :title="t('files.preview')" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" @click.stop="previewNode(row.node)"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
-            <svg class="act" :title="t('files.download')" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" @click.stop="downloadNode(row.node)"><path d="M12 3v12"/><path d="m7 12 5 5 5-5"/><path d="M5 21h14"/></svg>
-          </span>
+          <template #prefix>
+            <Folder :size="13" style="opacity: 0.55" />
+          </template>
+        </NInput>
+        <NButton size="small" type="primary" :loading="loading" @click="list">
+          {{ t("files.list") }}
+        </NButton>
+      </NInputGroup>
+      <NTooltip trigger="hover">
+        <template #trigger>
+          <NButton size="small" secondary :loading="loading" @click="list">
+            <template #icon><RefreshCw :size="13" /></template>
+          </NButton>
+        </template>
+        {{ t("files.refresh") }}
+      </NTooltip>
+    </div>
+
+    <NAlert v-if="error" type="error" :bordered="false" closable style="padding: 6px 10px" @close="error = ''">
+      {{ error }}
+    </NAlert>
+
+    <!-- Full-height interactive file tree -->
+    <div class="tree-card">
+      <div class="tree-head">
+        <span class="tree-hint">{{ nodes.length ? t("files.browseHint") : t("files.mediaRoot") }}</span>
+        <NButton v-if="anyExpanded" size="tiny" text type="primary" @click="collapseAll">
+          {{ t("files.collapseAll") }}
+        </NButton>
+      </div>
+
+      <div class="tree-scroll">
+        <template v-if="nodes.length">
+          <div
+            v-for="row in visibleRows"
+            :key="row.node.path"
+            class="tree-row"
+            :class="{ dir: row.node.isDir }"
+            :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }"
+            @click="onRow(row.node)"
+          >
+            <span class="twist">
+              <template v-if="row.node.isDir">
+                <ChevronDown v-if="row.node.expanded" :size="13" />
+                <ChevronRight v-else :size="13" />
+              </template>
+            </span>
+            <FolderOpen v-if="row.node.isDir && row.node.expanded" :size="14" class="ic dir-ic" />
+            <Folder v-else-if="row.node.isDir" :size="14" class="ic dir-ic" />
+            <FileText v-else :size="14" class="ic" />
+            <span class="tname" :title="row.node.path">{{ row.node.name }}</span>
+            <span v-if="row.node.loading" class="tloading">…</span>
+            <span v-if="!row.node.isDir" class="rowacts">
+              <NTooltip v-if="canPreview(row.node.name)" trigger="hover">
+                <template #trigger>
+                  <button class="rowact-btn" @click.stop="previewNode(row.node)">
+                    <Eye :size="13" />
+                  </button>
+                </template>
+                {{ t("files.preview") }}
+              </NTooltip>
+              <NTooltip trigger="hover">
+                <template #trigger>
+                  <button class="rowact-btn" @click.stop="downloadNode(row.node)">
+                    <Download :size="13" />
+                  </button>
+                </template>
+                {{ t("files.download") }}
+              </NTooltip>
+            </span>
+          </div>
+        </template>
+        <div v-else-if="!loading" class="tree-empty">
+          <NEmpty size="small" :description="listed ? t('files.empty') : t('files.mediaRoot')" />
         </div>
       </div>
-    </template>
-    <p v-else-if="listed && !loading" class="muted" style="margin-top: 10px; font-size: 0.8rem">{{ t("files.empty") }}</p>
-
-    <!-- Upload — target defaults to the directory currently being browsed. -->
-    <div class="block">
-      <label class="muted">{{ t("files.uploadLabel") }}</label>
-      <div class="row">
-        <input v-model="upPath" style="flex: 1; min-width: 0" :placeholder="t('files.uploadPlaceholder')" />
-        <button :disabled="uploading" @click="$refs.file.click()">
-          {{ uploading ? t("files.uploading") : t("files.chooseFile") }}
-        </button>
-        <input ref="file" type="file" style="display: none" @change="onPick" />
-      </div>
     </div>
 
-    <!-- In-app preview overlay (close via ✕ / backdrop / Esc). -->
+    <!-- Bottom fixed upload bar -->
+    <div class="upload-card">
+      <div class="upload-label">
+        <Upload :size="13" />
+        <span>{{ t("files.uploadLabel") }}</span>
+      </div>
+      <NInputGroup>
+        <NInput v-model:value="upPath" size="small" :placeholder="t('files.uploadPlaceholder')" />
+        <NButton size="small" type="primary" secondary :loading="uploading" @click="uploadInput?.click()">
+          <template #icon><Upload :size="13" /></template>
+          {{ uploading ? t("files.uploading") : t("files.chooseFile") }}
+        </NButton>
+      </NInputGroup>
+      <input ref="uploadInput" type="file" style="display: none" @change="onPick" />
+    </div>
+
+    <!-- In-app preview overlay (close via X / backdrop / Esc) -->
     <Teleport to="body">
       <transition name="fmodal">
         <div v-if="preview" class="filemodal" @click.self="closePreview">
@@ -64,10 +112,10 @@
             <header class="filemodal-head">
               <span class="filemodal-name" :title="preview.name">{{ preview.name }}</span>
               <a class="filemodal-act" :href="preview.dlUrl" :download="preview.name" :title="t('files.download')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 12 5 5 5-5"/><path d="M5 21h14"/></svg>
+                <Download :size="15" />
               </a>
               <button class="filemodal-act" :title="t('detail.close')" @click="closePreview">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+                <X :size="15" />
               </button>
             </header>
             <div class="filemodal-body">
@@ -85,6 +133,8 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { NAlert, NButton, NEmpty, NInput, NInputGroup, NTooltip } from "naive-ui";
+import { ChevronDown, ChevronRight, Download, Eye, FileText, Folder, FolderOpen, RefreshCw, Upload, X } from "lucide-vue-next";
 import { filesApi } from "../api/files";
 import { useUiI18n } from "../composables/useUiI18n";
 import { useToast } from "../composables/useToast";
@@ -94,20 +144,21 @@ const { t } = useUiI18n();
 const { push: toast } = useToast();
 
 const path = ref(".");
-const nodes = ref([]); // parsed tree (top-level entries)
+const nodes = ref([]);
 const listed = ref(false);
 const loading = ref(false);
 const error = ref("");
-const upPath = ref("Downloads"); // a sensible writable default in the media root
+const upPath = ref("Downloads");
 const uploading = ref(false);
+const uploadInput = ref(null);
 
-// Extensions browsers can render inline (so we only show the preview eye for
-// these). HEIC/HEIF are excluded — no native browser support.
+// Must stay aligned with backend api/files_api.py _SAFE_INLINE_EXTS
+// (active content such as .svg / .xml / .html is forced to download).
 const KIND = {
-  image: new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "avif", "ico"]),
+  image: new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "ico"]),
   video: new Set(["mp4", "webm", "ogv", "mov", "m4v"]),
   audio: new Set(["mp3", "wav", "m4a", "aac", "oga", "ogg", "flac"]),
-  doc: new Set(["txt", "json", "xml", "log", "pdf"]),
+  doc: new Set(["txt", "json", "log", "pdf", "csv", "md"]),
 };
 function kindOf(name) {
   const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
@@ -118,9 +169,7 @@ function canPreview(name) {
   return kindOf(name) !== null;
 }
 
-// In-app preview overlay (NOT window.open — that navigated away with no way back
-// and offered no close affordance).
-const preview = ref(null); // { name, url, dlUrl, kind }
+const preview = ref(null);
 function previewNode(node) {
   preview.value = {
     name: node.name,
@@ -134,11 +183,6 @@ function onKey(e) { if (e.key === "Escape") closePreview(); }
 onMounted(() => window.addEventListener("keydown", onKey));
 onUnmounted(() => window.removeEventListener("keydown", onKey));
 
-// go-ios `fsync tree` returns a flat indented text tree:
-//   |-Books/
-//   |  |-Managed/
-//   |  |  |-.Managed.plist.lock
-// Depth = column of "|-" / 3; dirs end with "/". Parse into a nested structure.
 function parseTree(text, basePath) {
   const base = basePath && basePath !== "." ? basePath.replace(/\/+$/, "") : "";
   const roots = [];
@@ -166,7 +210,6 @@ function parseTree(text, basePath) {
   return roots;
 }
 
-// Flatten the tree into the rows currently visible (respecting expand state).
 const visibleRows = computed(() => {
   const out = [];
   const walk = (list, depth) => {
@@ -178,6 +221,7 @@ const visibleRows = computed(() => {
   walk(nodes.value, 0);
   return out;
 });
+
 const anyExpanded = computed(() => {
   let found = false;
   const walk = (l) => l.forEach((n) => { if (n.expanded) found = true; if (n.children) walk(n.children); });
@@ -208,7 +252,6 @@ async function list() {
   try {
     nodes.value = await loadDir(path.value || ".");
     listed.value = true;
-    // Link the upload target to the browsed sub-directory; keep the default for root.
     if (path.value && path.value !== ".") upPath.value = path.value.replace(/\/+$/, "");
   } catch (e) {
     error.value = e.message;
@@ -255,7 +298,6 @@ async function onPick(ev) {
   const file = ev.target.files?.[0];
   ev.target.value = "";
   if (!file) return;
-  // Upload into the browsed directory (target = dir + filename) when a dir is set.
   const dir = (upPath.value || "").replace(/\/+$/, "");
   const dst = dir ? `${dir}/${file.name}` : file.name;
   uploading.value = true;
@@ -272,56 +314,236 @@ async function onPick(ev) {
 </script>
 
 <style scoped>
-.block { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.browse-hint { font-size: 0.72rem; }
-.ghost-sm { min-height: 32px; padding: 4px 10px; font-size: 0.8rem; }
-.link-btn { min-height: 0; padding: 0; border: none; background: transparent; color: var(--primary); font-size: 0.72rem; }
-.tree {
-  margin-top: 6px; max-height: 280px; overflow: auto;
-  background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+.files-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.files-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.tree-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.tree-hint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px;
 }
 .tree-row {
-  display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px;
-  font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--text);
+  transition: background 0.12s ease;
 }
-.tree-row:hover { background: var(--surface-2); }
-.tree-row .twist { width: 12px; flex: 0 0 auto; color: var(--muted); font-size: 0.7rem; text-align: center; }
-.tree-row .ic { width: 15px; height: 15px; flex: 0 0 auto; color: var(--muted); }
-.tree-row.dir .ic { color: var(--primary); }
-.tree-row .tname { overflow: hidden; text-overflow: ellipsis; }
-.tree-row .rowacts { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; opacity: 0; }
-.tree-row:hover .rowacts, .tree-row:focus-within .rowacts { opacity: 1; }
-.tree-row .act { width: 15px; height: 15px; color: var(--muted); cursor: pointer; }
-.tree-row .act:hover { color: var(--primary); }
+.tree-row:hover {
+  background: var(--panel);
+}
+.tree-row .twist {
+  width: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.tree-row .ic {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.tree-row .dir-ic {
+  color: var(--primary);
+}
+.tree-row .tname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+}
+.tree-row .tloading {
+  font-size: 11px;
+  color: var(--muted);
+}
+.tree-row .rowacts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.tree-row:hover .rowacts,
+.tree-row:focus-within .rowacts {
+  opacity: 1;
+}
+.rowact-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.rowact-btn:hover {
+  background: var(--surface-2);
+  color: var(--primary);
+}
+.tree-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.upload-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.upload-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
 
 /* Preview overlay */
 .filemodal {
-  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
-  background: rgba(2, 6, 23, 0.66); backdrop-filter: blur(3px);
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 23, 0.66);
+  backdrop-filter: blur(3px);
 }
 .filemodal-box {
-  display: flex; flex-direction: column; max-width: min(92vw, 1100px); max-height: 88vh;
-  background: var(--panel-solid); border: 1px solid var(--border-strong);
-  border-radius: 14px; box-shadow: var(--shadow); overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-width: min(92vw, 1100px);
+  max-height: 88vh;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
 .filemodal-head {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border);
 }
 .filemodal-name {
-  flex: 1; min-width: 0; font-size: 0.84rem; font-weight: 600;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .filemodal-act {
-  flex: 0 0 auto; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 8px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--muted); cursor: pointer;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
 }
-.filemodal-act:hover { color: var(--text-strong); border-color: var(--primary-2); }
-.filemodal-act svg { width: 16px; height: 16px; }
-.filemodal-body { display: grid; place-items: center; overflow: auto; padding: 12px; background: var(--inset); }
-.filemodal-body img, .filemodal-body video { max-width: 100%; max-height: calc(88vh - 120px); border-radius: 8px; display: block; }
-.filemodal-body audio { width: min(80vw, 460px); }
-.filemodal-body iframe { width: min(88vw, 900px); height: calc(88vh - 120px); border: none; background: #fff; border-radius: 8px; }
-.fmodal-enter-active, .fmodal-leave-active { transition: opacity 0.18s ease; }
-.fmodal-enter-from, .fmodal-leave-to { opacity: 0; }
+.filemodal-act:hover {
+  color: var(--text-strong);
+  border-color: var(--primary-2);
+}
+.filemodal-body {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 12px;
+  background: var(--inset);
+}
+.filemodal-body img,
+.filemodal-body video {
+  max-width: 100%;
+  max-height: calc(88vh - 120px);
+  border-radius: 8px;
+  display: block;
+}
+.filemodal-body audio {
+  width: min(80vw, 460px);
+}
+.filemodal-body iframe {
+  width: min(88vw, 900px);
+  height: calc(88vh - 120px);
+  border: none;
+  background: #fff;
+  border-radius: 8px;
+}
+.fmodal-enter-active,
+.fmodal-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fmodal-enter-from,
+.fmodal-leave-to {
+  opacity: 0;
+}
 </style>

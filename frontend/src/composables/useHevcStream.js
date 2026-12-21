@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { useSocket } from "./useSocket";
+import { useUiI18n } from "./useUiI18n";
 
 // Native HEVC path. The phone already encoded the picture; the browser
 // decodes it with WebCodecs. This does not go through the WebRTC encoder.
@@ -57,10 +58,19 @@ export function useHevcStream(udid) {
   let handedOff = false;
   let active = false;
   let configuring = false;
+  let configGen = 0;
   let pendingPackets = [];
   let keyAskedAt = 0;
+  let fallbackTimer = null;
   let onFallback = () => {};
   const disposers = [];
+
+  function clearFallbackTimer() {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
 
   function setFallback(fn) {
     onFallback = fn || (() => {});
@@ -100,6 +110,7 @@ export function useHevcStream(udid) {
   }
 
   async function applyConfig(codec, description) {
+    const gen = ++configGen;
     decoderConfig = { codec, description, optimizeForLatency: true };
     let supported = false;
     try {
@@ -108,10 +119,16 @@ export function useHevcStream(udid) {
     } catch {
       supported = false;
     }
+    // Guard against stop(), dispose(), or a newer config arriving during await.
+    if (!active || gen !== configGen) {
+      configuring = false;
+      pendingPackets = [];
+      return;
+    }
     if (!supported) {
       configuring = false;
       pendingPackets = [];
-      error.value = "浏览器无法解码这路 HEVC";
+      error.value = useUiI18n().t("stream.hevcUnsupported");
       handOff("hevc");
       return;
     }
@@ -177,6 +194,7 @@ export function useHevcStream(udid) {
   }
 
   function handOff(serverProvider) {
+    clearFallbackTimer();
     if (handedOff || !active) return;
     handedOff = true;
     active = false;
@@ -189,6 +207,8 @@ export function useHevcStream(udid) {
     disposers.push(
       on("stream:hevc-config", (d) => {
         if (!active || !d || d.udid !== udid || !d.codec || !d.description) return;
+        clearFallbackTimer();
+        error.value = "";
         configuring = true;
         applyConfig(d.codec, b64ToU8(d.description));
       }),
@@ -210,22 +230,30 @@ export function useHevcStream(udid) {
       }),
       on("stream:started", (d) => {
         if (!active || !d || d.udid !== udid) return;
-        if (d.provider && d.provider !== "hevc") handOff(d.provider);
+        clearFallbackTimer();
+        if (d.provider === "hevc") {
+          error.value = "";
+          return;
+        }
+        if (d.provider) handOff(d.provider);
       }),
       on("stream:error", (d) => {
         if (!active) return;
         if (d && d.udid && d.udid !== udid) return;
         error.value = d?.message || "HEVC stream failed";
-        // The server first retries MJPEG. Wait for that stream:started; if it
-        // never comes, leave the HEVC view ourselves.
-        setTimeout(() => {
+        // Give backend auto-recovery (1s backoff + HEVC reopen) time to emit
+        // stream:started before falling back locally.
+        clearFallbackTimer();
+        fallbackTimer = setTimeout(() => {
+          fallbackTimer = null;
           if (active) handOff("hevc");
-        }, 1600);
+        }, 6500);
       }),
     );
   }
 
   function start() {
+    clearFallbackTimer();
     error.value = "";
     handedOff = false;
     active = true;
@@ -234,14 +262,22 @@ export function useHevcStream(udid) {
   }
 
   function stop() {
+    clearFallbackTimer();
+    configGen += 1;
     active = false;
+    configuring = false;
+    pendingPackets = [];
     closeDecoder();
     running.value = false;
     emit("stream:stop", { udid });
   }
 
   function dispose() {
+    clearFallbackTimer();
+    configGen += 1;
     active = false;
+    configuring = false;
+    pendingPackets = [];
     closeDecoder();
     disposers.forEach((off) => off && off());
     disposers.length = 0;

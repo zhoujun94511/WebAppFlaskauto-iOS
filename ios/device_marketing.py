@@ -15,7 +15,14 @@ from __future__ import annotations
 
 
 MARKETING_NAMES: dict[str, str] = {
-    # iPhone 17 series (2025) — provisional / verify on real devices
+    # iPhone 18 Pro / Pro Max / Duo (2026)
+    "iPhone19,1": "iPhone 18 Pro",
+    "iPhone19,2": "iPhone 18 Pro",
+    "iPhone19,3": "iPhone 18 Pro Max",
+    "iPhone19,4": "iPhone Duo",
+    "iPhone19,7": "iPhone 18 Pro Max",
+
+    # iPhone 17 series (2025)
     "iPhone18,1": "iPhone 17 Pro",
     "iPhone18,2": "iPhone 17 Pro Max",
     "iPhone18,3": "iPhone 17",
@@ -113,6 +120,60 @@ MARKETING_NAMES: dict[str, str] = {
     "iPhone1,1": "iPhone",
     "iPhone1,2": "iPhone 3G",
     "iPhone2,1": "iPhone 3GS",
+
+    # iPad Pro M4 (2024)
+    "iPad16,3": "iPad Pro 11-inch (M4)",
+    "iPad16,4": "iPad Pro 11-inch (M4)",
+    "iPad16,5": "iPad Pro 13-inch (M4)",
+    "iPad16,6": "iPad Pro 13-inch (M4)",
+
+    # iPad mini (A17 Pro, 2024)
+    "iPad16,1": "iPad mini (A17 Pro)",
+    "iPad16,2": "iPad mini (A17 Pro)",
+
+    # iPad Air M3 (2025) & iPad (A16, 2025)
+    "iPad15,3": "iPad Air 11-inch (M3)",
+    "iPad15,4": "iPad Air 11-inch (M3)",
+    "iPad15,5": "iPad Air 13-inch (M3)",
+    "iPad15,6": "iPad Air 13-inch (M3)",
+    "iPad15,7": "iPad (A16)",
+    "iPad15,8": "iPad (A16)",
+
+    # iPad Air M2 (2024)
+    "iPad14,8": "iPad Air 11-inch (M2)",
+    "iPad14,9": "iPad Air 11-inch (M2)",
+    "iPad14,10": "iPad Air 13-inch (M2)",
+    "iPad14,11": "iPad Air 13-inch (M2)",
+
+    # iPad Pro M2 (2022)
+    "iPad14,3": "iPad Pro 11-inch (4th generation)",
+    "iPad14,4": "iPad Pro 11-inch (4th generation)",
+    "iPad14,5": "iPad Pro 12.9-inch (6th generation)",
+    "iPad14,6": "iPad Pro 12.9-inch (6th generation)",
+
+    # iPad mini (6th gen, 2021), iPad Air (5th gen M1, 2022), iPad (10th gen, 2022)
+    "iPad14,1": "iPad mini (6th generation)",
+    "iPad14,2": "iPad mini (6th generation)",
+    "iPad13,16": "iPad Air (5th generation)",
+    "iPad13,17": "iPad Air (5th generation)",
+    "iPad13,18": "iPad (10th generation)",
+    "iPad13,19": "iPad (10th generation)",
+
+    # iPad Pro M1 (2021)
+    "iPad13,4": "iPad Pro 11-inch (3rd generation)",
+    "iPad13,5": "iPad Pro 11-inch (3rd generation)",
+    "iPad13,6": "iPad Pro 11-inch (3rd generation)",
+    "iPad13,7": "iPad Pro 11-inch (3rd generation)",
+    "iPad13,8": "iPad Pro 12.9-inch (5th generation)",
+    "iPad13,9": "iPad Pro 12.9-inch (5th generation)",
+    "iPad13,10": "iPad Pro 12.9-inch (5th generation)",
+    "iPad13,11": "iPad Pro 12.9-inch (5th generation)",
+
+    # iPad Air (4th gen, 2020) & iPad (9th gen, 2021)
+    "iPad13,1": "iPad Air (4th generation)",
+    "iPad13,2": "iPad Air (4th generation)",
+    "iPad12,1": "iPad (9th generation)",
+    "iPad12,2": "iPad (9th generation)",
 }
 
 

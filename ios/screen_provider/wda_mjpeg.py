@@ -54,7 +54,7 @@ class WdaMjpegProvider(BaseScreenProvider):
             # few times AND validate by pulling the first chunk, so a
             # reset-on-open is detected here (→ clean screenshot fallback)
             # rather than surfacing as a dead "running" stream.
-            for attempt in range(3):
+            for _attempt in range(3):
                 client = resp = None
                 try:
                     client = httpx.Client(timeout=httpx.Timeout(self.timeout, read=15.0))

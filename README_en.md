@@ -4,7 +4,7 @@
 
 <img src="frontend/public/logo.svg" width="96" alt="WebAppFlaskauto-iOS logo" />
 
-**A Web-based iOS Screen Mirroring, Control, and Operations Platform Powered by WebDriverAgent**
+**A Dual-Engine Web-based iOS Screen Mirroring, Control, and Operations Platform (Zero-WDA CoreDevice on iOS 27+, Auto-Fallback to WDA on Older iOS)**
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
 [![Flask](https://img.shields.io/badge/Flask-3.x-green.svg)](https://flask.palletsprojects.com)
@@ -23,9 +23,12 @@
 
 ## Introduction
 
-WebAppFlaskauto-iOS is a **pure-browser** iOS real-device mirroring and control platform. With no client to install, open a web page to: discover a connected iPhone, mirror its screen live, remotely tap/swipe/type, screenshot, manage apps, browse/preview/transfer files, watch live syslog, and run UI-automation locators.
+WebAppFlaskauto-iOS is a **pure-browser** iOS real-device mirroring and control platform. With no client to install, open a web page to: discover connected iPhones/iPads, mirror screen & audio live, remotely tap/drag/swipe/type/sync clipboard, screenshot, manage apps, browse/preview/transfer files, watch live syslog, and optionally run UI-automation locators.
 
-Under the hood it drives the device via **WebDriverAgent (WDA)**. The picture has three paths: **native HEVC on a single iOS 27+ device** (pymobiledevice3 CoreDevice screen stream, decoded in the browser with WebCodecs), **WDA MJPEG** (optional WebRTC re-encode), and **screenshot polling** (fallback). Device discovery and lockdown info use the pure-Python **pymobiledevice3**; the admin-free tunnel and WDA bring-up for iOS 17+ are handled by the bundled **go-ios**.
+Under the hood it uses a **dual-engine architecture (`IOS_CONTROL_MODE=auto`)**:
+- **iOS 27+ (Zero-WDA CoreDevice by default)**: pure-Python `pymobiledevice3` opens a shared userspace CoreDevice RSD tunnel for native **HEVC hardware streaming (WebCodecs)**, **48 kHz audio (WebAudio)**, and **CoreDevice HID touch/continuous drag/keys/clipboard/stealth-dim** — no WDA signing or runner required.
+- **iOS < 27 (Auto-fallback to WDA)**: bundled **go-ios** brings up an admin-free tunnel and **WebDriverAgent (WDA)** for **WDA MJPEG** (optional WebRTC re-encode) and screenshot fallback.
+- **Discovery, apps & files**: pure-Python `pymobiledevice3` (`usbmux`, `InstallationProxy`, `AFC`, `HouseArrest`).
 
 On top of mirroring, the platform ships a full **account system** and a **device reservation (occupancy)** model, so it works as a shared team iOS device-ops console: who's using which device is obvious, and admins can force-release and manage users.
 
@@ -110,9 +113,9 @@ SQLite (accounts / sessions / reservations)
 
 ### Engine split (deliberate)
 
-- **pymobiledevice3 (pure Python, main engine):** everything that doesn't need a tunnel — discovery, usbmux forwarding to WDA (8100 control / 9100 MJPEG), all WDA HTTP.
-- **go-ios (optional, complement):** only what pymobiledevice3 can't do admin-free on Windows/iOS 17+ — the **userspace tunnel + launching WDA**. Complementary, not a swap: absent → fall back. (go-ios ≠ tidevice; tidevice is not used.)
-- **HEVC uses a second tunnel:** the native picture goes through pymobiledevice3's own Userspace RSD, separate from the go-ios tunnel that launches WDA, so the usbmux control ports stay available.
+- **pymobiledevice3 (pure Python, primary engine):** device discovery, usbmux forwarding, DDI mounting, app/file management (`InstallationProxy` / `AFC` / `HouseArrest`), and the **iOS 27+ shared CoreDevice RSD session** (native HEVC video, 48 kHz audio, CoreDevice HID touch/drag/keys/clipboard/screenshot).
+- **go-ios (optional, complement):** admin-free userspace tunnel + `runwda` bring-up for **iOS < 27** (or when `IOS_ENABLE_AUTOMATION=1`), plus live device syslog. (go-ios ≠ tidevice; tidevice is not used.)
+- **Shared CoreDevice tunnel on iOS 27+:** video, audio, HID control, clipboard, and screenshots all share one per-device Userspace RSD session without requiring WDA.
 
 ### Picture pipeline
 
@@ -127,7 +130,7 @@ iPhone
   ↓  browser WebCodecs decode onto a canvas
 ```
 
-Tap, swipe, and text stay on WDA HTTP. The multi-device grid stays on JPEG. If the stream fails to start or dies mid-way, the single-device view returns to WDA MJPEG, then to screenshots. `IOS_SCREEN_PROVIDER` defaults to `mjpeg`; only the single-device view asks for `auto`. While HEVC is up, this is an exclusive remote-control media session, so the camera and microphone are held by the system.
+On iOS 27+ in default zero-WDA CoreDevice mode, taps, continuous 60 Hz dragging (`control:touch`), keys, clipboard, and 48 kHz audio all run over the same shared CoreDevice RSD session. Multi-device grid tiles use lightweight read-only screenshot previews in CoreDevice mode (click a tile to enter single-device HEVC + HID control) and MJPEG/WebRTC in WDA mode. If HEVC drops mid-stream, CoreDevice auto-recovers back to HEVC (falling back to screenshots if HEVC cannot reopen), while WDA mode falls back to MJPEG then screenshots. While HEVC is up, this is an exclusive remote-control media session, so the camera and microphone are held by the system.
 
 Below iOS 27, and whenever the native stream is off, the picture is **WDA MJPEG** plus **screenshot polling**. Optional **WebRTC** (`IOS_ENABLE_WEBRTC=1`): `JpegVideoTrack` decodes MJPEG bytes and re-encodes them on the host with aiortc (H264 first, VP8 fallback); a browser `control` DataChannel reuses the same PeerConnection for input. `IOS_WEBRTC_MAX_BITRATE` (default 6 Mbps) is **host-side libx264**, so CPU scales with resolution × device count, and the multi-device grid auto-downscales tiles.
 
@@ -162,7 +165,7 @@ WebAppFlaskauto-iOS/
 │   ├── reservations_api.py     #   device reservations REST
 │   ├── devices_api.py          #   list / connect / disconnect / WDA status
 │   ├── control_api.py          #   tap/swipe/input/screenshot/launch/terminate/alert/clipboard
-│   ├── stream_api.py           #   stream start/stop/quality/scaling
+│   ├── streams_api.py          #   stream start/stop/quality/scaling
 │   ├── files_api.py            #   file tree / pull / push / inline preview
 │   ├── apps_api.py             #   list / install / uninstall apps
 │   ├── automation_api.py       #   WDA selector find/tap/type, foreground app, page source
@@ -174,21 +177,27 @@ WebAppFlaskauto-iOS/
 │   ├── rate_limit.py           #   ★reusable: login-failure limiter (anti brute-force)
 │   ├── reservation_service.py  #   reservations: claim/release/sweep/assert_owner
 │   ├── device_info.py          #   lockdown info aggregation (single in-process connection)
-│   ├── ios_file_service.py     #   go-ios fsync: tree/pull/push
-│   ├── ios_app_service.py      #   go-ios: list/install/uninstall apps
-│   ├── stream_bridge.py        #   MJPEG frames → Socket.IO
-│   ├── encoded_stream.py       #   HEVC access units → Socket.IO
-│   ├── webrtc_bridge.py        #   aiortc pipeline (MJPEG path only)
+│   ├── ios_file_service.py     #   pure pymobiledevice3 AFC / HouseArrest file transfer
+│   ├── ios_app_service.py      #   pure pymobiledevice3 InstallationProxy app management
+│   ├── stream_bridge.py        #   MJPEG / screenshot frames → Socket.IO
+│   ├── encoded_stream.py       #   HEVC access units + 48 kHz audio → Socket.IO
+│   ├── webrtc_bridge.py        #   aiortc pipeline (WDA MJPEG path only)
 │   └── ...
 ├── ios/                        # iOS platform adapter
-│   ├── ios_adapter.py          #   unified facade (discover/connect/control/stream)
-│   ├── go_ios.py               #   go-ios wrapper (tunnel/runwda/fsync/apps/accessibility)
+│   ├── ios_adapter.py          #   unified facade (discover/dual-engine connect/control/stream)
+│   ├── core_device_session.py  #   iOS 27+ shared CoreDevice RSD session
+│   ├── core_device_controller.py # zero-WDA HID touch/drag/keys/clipboard/stealth-dim
+│   ├── wifi_pairing.py         #   one-click USB Wi-Fi enablement + wireless discovery
+│   ├── go_ios.py               #   go-ios wrapper (iOS < 27 tunnel/runwda/accessibility/syslog)
 │   ├── tunnel_manager.py       #   userspace RSD tunnel lifecycle
 │   ├── port_forward.py         #   usbmux port forwarding
 │   ├── screen_provider/        #   wda_mjpeg / wda_screenshot
-│   └── screen_transport/       #   HEVC: hevc_rsd.py + policy.py (floor: iOS 27)
-├── frontend/                   # Vue 3 + Vite (dist/ hosted by Flask)
-│   └── src/{components,composables,locales}/   # en / zh-CN / zh-TW
+│   └── screen_transport/       #   HEVC + AAC-ELD audio: hevc_rsd.py + policy.py (floor: iOS 27)
+├── frontend/                   # Vue 3 + Vite + Naive UI (dist/ hosted by Flask)
+│   └── src/{views,theme,components,composables,locales}/   # en / zh-CN / zh-TW
+├── utils/{app_errors.py,tls_cert.py}   # unified error codes & self-signed LAN HTTPS cert helper
+├── certs/                      # generic self-signed dev cert (server.crt/key; local.* gitignored)
+├── docs/                       # architecture & dependency audit docs (e.g. go-ios-version-audit.md)
 ├── scripts/{init_db.py,run_checks.py}
 ├── resources/{executable/<os>,utils,wintun/<arch>}/   # go-ios binary, extract source, wintun.dll
 ├── tests/                      # pytest white-box tests
@@ -198,9 +207,9 @@ WebAppFlaskauto-iOS/
 ## Features
 
 ### Mirroring & control
-- Live screen: **native HEVC on a single iOS 27+ device** (browser WebCodecs); older versions and the multi-device grid use WDA **MJPEG** / **screenshot**; MJPEG can optionally use **WebRTC** (H264/VP8, tunable bitrate)
-- Single-device stage / multi-device live grid (the grid stays on JPEG and auto-downscales tiles)
-- Tap, swipe, text input, Home/Lock/Volume, directional D-pad (synthesized WDA swipes), screenshot
+- Live screen: **native HEVC + 48 kHz audio on a single iOS 27+ device** (browser WebCodecs + WebAudio, zero-WDA); CoreDevice grid uses lightweight read-only screenshot previews; older iOS uses WDA **MJPEG** / **screenshot** / optional **WebRTC** (H264/VP8, tunable bitrate)
+- Single-device stage / multi-device live grid (CoreDevice tiles use screenshot previews; WDA tiles stay on JPEG/WebRTC and auto-downscale)
+- Tap, 60 Hz continuous drag (CoreDevice `control:touch`), swipe, text input, two-way clipboard, Home/Lock/Unlock/Volume/Stealth-Dim, directional D-pad (routes via CoreDevice HID or WDA swipe), screenshot
 - **Accessibility quick toggles**: AssistiveTouch / VoiceOver / Zoom (via go-ios)
 
 ### Device ops
@@ -224,14 +233,21 @@ WebAppFlaskauto-iOS/
 
 **Backend:** Python 3.10+ · Flask 3.x + Flask-SocketIO (`async_mode="threading"`, keeps real OS sockets for aiortc) · pymobiledevice3 (pure Python) + bundled go-ios · aiortc + av + opencv/Pillow · WebDriverAgent (direct HTTP) · SQLite.
 
-**Frontend:** Vue 3 + Vite SPA · socket.io-client · components + composables · self-managed i18n/theme.
+**Frontend:** Vue 3 + Vite + Naive UI + Lucide Icons SPA · socket.io-client · components + composables · 3-language i18n & light/dark themes.
 
 ## Quick Start
 
-### Requirements
-- Python 3.10+, Node.js 18+
-- An iPhone that has completed the **device prep** below (trusted + Developer Mode + signed WDA installed)
-- Windows also needs `wintun.dll` (iOS 17+ tunnel, see [Windows wintun.dll setup](#windows-wintundll-setup)) and **Apple Devices / iTunes** (provides the usbmux service)
+### Requirements & Windows Runtime Dependencies
+
+| Platform / Item | Requirement | Notes |
+|---|---|---|
+| **Python** | 3.10+ (3.12 recommended) | Backend runtime (`pymobiledevice3`, `Flask`, `aiortc`, `PyAV`, etc. via `pip install -r requirements.txt`) |
+| **Node.js** | 18+ | Required only to build/develop the frontend SPA |
+| **Browser** | Chrome / Edge 110+ | WebCodecs + WebAudio required for iOS 27+ HEVC + 48 kHz audio; LAN IP requires HTTPS (see below) |
+| **Windows Required: Apple Driver** | **Apple Devices** (Microsoft Store) or **iTunes** | Provides `Apple Mobile Device Service` (`usbmux`); **without it Windows cannot detect USB iPhones** |
+| **Windows Optional: `wintun.dll`** | Only for **iOS 17–26 (go-ios WDA tunnel)** | See [Windows wintun.dll setup](#windows-wintundll-setup); **iOS 27+ zero-WDA CoreDevice uses pure userspace TCP and needs neither `wintun.dll` nor admin** |
+| **Internet (first connect)** | Public access (first time only) | Auto-fetches and caches the Developer Disk Image (DDI) under `~/.pymobiledevice3/` |
+| **Wi-Fi Wireless (optional)** | Same L2 subnet + mDNS allowed | Zero-Bonjour; phone and PC must be on the **same L2 subnet** without AP/multicast isolation (UDP 5353 does not cross VLAN routers) |
 
 ### Install
 
@@ -252,11 +268,13 @@ python scripts/init_db.py init
 ### Device prep (one-time)
 
 1. **Trust** — connect over USB, unlock, tap "Trust This Computer".
-2. **Developer Mode** (iOS 16+): Settings → Privacy & Security → Developer Mode → On (reboot).
-3. **Sign & install WDA** — install **WebDriverAgent** via Xcode or a prebuilt signed `.ipa` (this project does not sign it for you). For detailed fetch / sign / build steps see: [Building & Compiling WebDriverAgent for iOS Automation](wdadoc/Building-WebDriverAgent-for-iOS-Automation.en.md).
-4. **Configure the runner** — set `IOS_WDA_BUNDLE_ID` in `.env` to the installed runner, e.g. `com.facebook.WebDriverAgentRunner.xxx.xctrunner`.
+2. **Developer Mode** (iOS 16+): Settings → Privacy & Security → Developer Mode → On (reboot; auto-revealed on first connect).
+3. **iOS 27+ users are ready now** — default zero-WDA CoreDevice requires no Xcode signing or WDA runner.
+4. **Only for iOS < 27 (or when enabling `IOS_ENABLE_AUTOMATION=1`)**:
+   - Install **WebDriverAgent** via Xcode or a prebuilt signed `.ipa` (see [Building & Compiling WebDriverAgent for iOS Automation](wdadoc/Building-WebDriverAgent-for-iOS-Automation.en.md));
+   - Set `IOS_WDA_BUNDLE_ID` in `.env` to your installed runner (e.g. `com.facebook.WebDriverAgentRunner.xxx.xctrunner`).
 
-> **Automatic WDA bring-up (default):** with `IOS_USE_GOIOS=1`, `connect` starts an admin-free userspace tunnel and `ios runwda` to launch WDA, forwarding device ports 8100/9100 — no manual `xcodebuild`/`tunneld`.
+> **Automatic WDA bring-up (iOS < 27 default):** with `IOS_USE_GOIOS=1`, `connect` starts an admin-free userspace tunnel and `ios runwda` to launch WDA, forwarding device ports 8100/9100 — no manual `xcodebuild`/`tunneld`.
 > **Manual:** set `IOS_USE_GOIOS=0` to run WDA yourself; the backend just forwards to WDA on 8100/9100.
 
 ### Run
@@ -290,7 +308,7 @@ Open `http://localhost:5173` (dev) or `http://localhost:5001` (backend only) and
 
 ## Windows wintun.dll setup
 
-Only for **Windows + iOS 17+** (the userspace tunnel loads `wintun.dll` at runtime). go-ios looks for it next to its binary or in `C:\Windows\System32`.
+Only for **Windows + iOS 17–26 (go-ios WDA tunnel)**; **iOS 27+ zero-WDA CoreDevice mode does not need `wintun.dll`**. go-ios looks for it next to its binary or in `C:\Windows\System32`.
 
 1. Pick a CPU-arch folder under `resources/wintun/`: `amd64` (64-bit Intel/AMD, most PCs) / `arm64` / `x86`.
 2. Ensure it's a real DLL (~400 KB), not a placeholder; if unsure grab the official `bin\<arch>\wintun.dll` from <https://www.wintun.net/>.
@@ -313,6 +331,13 @@ Via environment variables (or `.env`). Common ones:
 | `SECRET_KEY`             | random             | Session cookie signing key; **pin in production**, else restart drops sessions |
 | `HOST` / `PORT`          | `0.0.0.0` / `5001` | Backend bind address / port                                                    |
 | `OPEN_BROWSER`           | `1`                | Auto-open the browser (`0` to disable)                                         |
+| `IOS_CONTROL_MODE`       | `auto`             | Engine mode: `auto` (zero-WDA on iOS 27+, WDA below) / `coredevice` / `wda`    |
+| `IOS_ENABLE_AUTOMATION`  | `0`                | Enable WDA UI automation panel (forces WDA for XML tree inspection)            |
+| `IOS_ENABLE_AUDIO`       | `1`                | Enable 48 kHz audio stream in iOS 27+ CoreDevice mode                          |
+| `IOS_UNLOCK_PASSCODE`    | empty              | Optional 6-digit passcode for CoreDevice quick wake-and-unlock                 |
+| `HTTPS_ENABLED`          | `0`                | Set `1` to enable private HTTPS (required for LAN WebCodecs HEVC & clipboard)  |
+| `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | `certs/server.*` | Custom cert/key paths (host-specific `certs/local.*` is gitignored)       |
+| `TRUST_PROXY_HEADERS`    | `0`                | Set `1` only behind a trusted reverse proxy to prevent rate-limit IP spoofing  |
 | `IOS_USE_GOIOS`          | `1`                | Use go-ios for the admin-free tunnel + WDA (`0` = manual)                      |
 | `IOS_WDA_BUNDLE_ID`      | —                  | The installed WDA runner bundle id                                             |
 | `IOS_SCREEN_PROVIDER`    | `mjpeg`            | Default picture source. The single-device view requests `auto`: HEVC on iOS 27+, otherwise MJPEG |
@@ -330,7 +355,7 @@ More `IOS_*` options live in `.env` and the `ios/` sources.
 |------------------------|--------------------------------------------------------------------------------------------------------------------|
 | **SQL injection**      | Parameterized queries throughout; dynamic parts use only fixed column names                                        |
 | **Password store**     | Werkzeug hash + per-user random salt; never plaintext                                                              |
-| **Sessions**           | Opaque server-side tokens; cookie carries only the token; revocable; cleared on restart                            |
+| **Sessions**           | Opaque server-side tokens with 24 h sliding TTL; preserved across restarts; revoked on password change/logout/admin |
 | **Login gate**         | `before_request` guards `/api/`, allowing only login/register/auth-check                                           |
 | **Brute force**        | `rate_limit.py` counts failures per `ip+username`, locks for a window (`detail.seconds` returned for localized UI) |
 | **Input validation**   | `request_validators.py` single source + frontend `useValidators` mirror                                            |
@@ -377,8 +402,11 @@ Unified envelope: success `{"success":true,"data":{},"message":"ok"}`; failure `
 |----------|---------------------------------------------------------------|-------------------------------------|
 | GET      | `/api/health`, `/api/devices?rescan=1`, `/api/devices/<udid>` | health / list / detail. `hevc_available` means the HEVC library imports on this host |
 | GET      | `/api/devices/<udid>/info`                                    | lockdown device info                |
-| POST     | `/api/devices/<udid>/connect` `/disconnect`                   | connect / disconnect (tunnel + WDA) |
-| POST     | `/api/devices/<udid>/tap` `/swipe` `/input` `/screenshot`     | input / screenshot                  |
+| POST     | `/api/devices/<udid>/connect` `/disconnect`                   | connect / disconnect (CoreDevice on iOS 27+, WDA below) |
+| POST     | `/api/devices/<udid>/wifi/{prepare,disable}`                  | enable USB Wi-Fi pairing / disable Wi-Fi & revoke record |
+| GET      | `/api/devices/wifi/discover`                                  | scan LAN mDNS for paired Wi-Fi devices              |
+| POST     | `/api/devices/<udid>/tap` `/swipe` `/input` `/screenshot`     | input / screenshot                                  |
+| POST     | `/api/devices/<udid>/stealth-dim` `/wake-unlock`              | CoreDevice stealth dim / wake-and-unlock            |
 | POST     | `/api/devices/<udid>/launch` `/terminate`                     | launch / terminate app              |
 | POST     | `/api/devices/<udid>/accessibility`                           | accessibility toggle                |
 | GET/POST | `/api/devices/<udid>/stream/{start,stop,status,quality}`      | stream control                      |
@@ -390,8 +418,8 @@ Unified envelope: success `{"success":true,"data":{},"message":"ok"}`; failure `
 > File `pull` defaults to `attachment`; add `?inline=1` to stream with the right mimetype for in-browser preview.
 
 ### Socket.IO events
-- **Stream/control:** `stream:start/stop/status`, `control:tap/swipe/input` (→ `stream:frame/started/stopped/error`)
-- **HEVC** (single device, iOS 27+ only): `stream:hevc-config` (codec + base64 hvcC), `stream:hevc` (access unit), `stream:keyframe` (request a keyframe)
+- **Stream/control:** `stream:start/stop/status`, `control:tap/swipe/input/touch` (control errors emit `control:error` without disrupting `stream:error`)
+- **HEVC + Audio** (single device, iOS 27+ only): `stream:hevc-config` (codec + base64 hvcC), `stream:hevc` (access unit), `stream:audio` (48 kHz PCM), `stream:keyframe` (request a keyframe)
 - **WebRTC signaling** (non-trickle): `webrtc:offer` (→ `webrtc:answer` / `webrtc:error`), `webrtc:stop`
 - **Devices/broadcast:** `devices:list/refresh` (→ `devices:changed`, `device:connected/disconnected`, `wda:status`)
 
@@ -426,18 +454,23 @@ python scripts/run_checks.py     # one-click: build SPA + unit + self-booting e2
 - **WDA_NOT_RUNNING** → WDA installed and running on 8100? `IOS_WDA_BUNDLE_ID` correct?
 - **IOS17_TUNNEL_FAILED** → iOS 17+ tunnel didn't start: on Windows check `wintun.dll`; or set `IOS_USE_GOIOS=0` and start the tunnel/WDA manually.
 - **Black screen** → try the `screenshot` provider; MJPEG needs WDA's MJPEG server (9100).
+- **No HEVC / clipboard on LAN IP (`http://<LAN-IP>:5001`)** → Chrome/Edge only expose WebCodecs (`VideoDecoder`) and Clipboard API in Secure Contexts (`localhost` or `https://`). To unlock 60 fps native HEVC over LAN:
+  1. Set `HTTPS_ENABLED=1` in `.env` (the bundled `certs/server.crt` + `certs/server.key` is a generic dev certificate with SANs limited to `localhost`, `127.0.0.1`, and `::1` — **no personal LAN IPs** are embedded);
+  2. To embed your deployment host's LAN IP (for OS root-store trust), run `python -m utils.tls_cert --force` locally (optionally with `HTTPS_CERT_HOSTS`; avoid committing a host-specific cert back to a public repo — pass `--no-lan` for generic certs);
+  3. Restart and open **`https://<LAN-IP>:5001`** (or `https://<LAN-IP>:5173` in dev), accept the self-signed certificate once in the browser (or trust `certs/server.crt` in your OS cert store).
 - **No HEVC on iOS 18 / code 9021** → the phone returns `Remote control requires iOS 27.0 or later on this device. (code 9021)`. The tunnel and the display service can be present and the device still refuses the stream. Anything below iOS 27.0 stays on MJPEG. See [Why the documented iOS 17+ path does not start HEVC on 18.6](#why-the-documented-ios-17-path-does-not-start-hevc-on-186).
 - **Camera unavailable during HEVC** → `startmediastream` holds the remote-control media session, so the system keeps the camera locked; it is released when the view returns to MJPEG or screenshots.
 - **Re-login after restart** → `SECRET_KEY` not pinned (random key changes each boot); pin it to fix.
-- **Windows usbmux finds nothing** → install Apple Devices / iTunes (provides the Apple Mobile Device Service).
+- **Windows usbmux finds nothing** → install **Apple Devices** (Microsoft Store) or **iTunes** (provides the Apple Mobile Device Service).
+- **Wi-Fi scan finds no paired devices** → make sure you clicked "Enable Wi-Fi" over USB first and that the PC and iPhone share the **same L2 subnet** without AP/multicast isolation (mDNS UDP 5353 does not cross VLAN routers; if wired Ethernet and Wi-Fi are on separate subnets, connect the PC's Wi-Fi adapter to the same SSID). Use "Disable Wi-Fi" in Device Info to revoke pairing anytime.
 
 ## Acknowledgments
 
 Screen, tunnel, and control sit on these projects:
 
-- [**go-ios**](https://github.com/danielpaulus/go-ios) — the userspace RSD tunnel on iOS 17+, `runwda` to launch WDA, and the app and file commands.
-- [**pymobiledevice3**](https://github.com/doronz88/pymobiledevice3) — device discovery, usbmux, lockdown, developer-disk-image mounting, and the CoreDevice HEVC screen stream on iOS 27+.
-- [**WebDriverAgent**](https://github.com/appium/WebDriverAgent) — the on-device control and MJPEG server: taps, text, screenshots, and automation all go through it.
+- [**pymobiledevice3**](https://github.com/doronz88/pymobiledevice3) — device discovery, usbmux, lockdown, DDI mounting, app/file management, and the iOS 27+ CoreDevice shared session (HEVC video, 48 kHz audio, HID touch/keys, screenshots, and pasteboard).
+- [**go-ios**](https://github.com/danielpaulus/go-ios) — admin-free userspace RSD tunnel and `runwda` bring-up for iOS < 27, plus live device syslog.
+- [**WebDriverAgent**](https://github.com/appium/WebDriverAgent) — on-device control and MJPEG server for iOS < 27 and opt-in UI automation.
 
 ---
 

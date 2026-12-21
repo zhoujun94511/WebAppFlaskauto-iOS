@@ -71,7 +71,8 @@ def _existing_usernames() -> set[str]:
     try:
         if not _tables_exist(conn):
             return set()
-        return {r["username"] for r in conn.execute("SELECT username FROM users")}
+        result: set[str] = {str(r["username"]) for r in conn.execute("SELECT username FROM users")}
+        return result
     finally:
         conn.close()
 

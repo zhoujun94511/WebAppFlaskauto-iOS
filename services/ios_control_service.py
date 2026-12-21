@@ -18,6 +18,15 @@ class IOSControlService:
     @staticmethod
     def _device_size(udid: str, controller) -> Tuple[int, int]:
         dev = state.get_device(udid)
+        # CoreDeviceController.get_window_size() is an O(1) in-memory swap of
+        # lockdown portrait dimensions based on live orientation — always read
+        # it so rotating after connect maps coordinates accurately.
+        if getattr(controller, "backend_name", "") == "coredevice":
+            w, h = controller.get_window_size()
+            if dev and w and h:
+                dev.screen_width, dev.screen_height = w, h
+            if w and h:
+                return w, h
         if dev and dev.screen_width and dev.screen_height:
             return dev.screen_width, dev.screen_height
         w, h = controller.get_window_size()
@@ -177,3 +186,50 @@ class IOSControlService:
     def terminate_app(udid: str, bundle_id: str) -> dict:
         get_adapter().controller(udid).terminate_app(bundle_id)
         return {"bundle_id": bundle_id}
+
+    @staticmethod
+    def stealth_dim(udid: str, enable=None) -> dict:
+        controller = get_adapter().controller(udid)
+        if not hasattr(controller, "stealth_dim"):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED,
+                "潜行息屏仅在免 WDA 的 CoreDevice 模式下可用（iOS 27+）",
+            )
+        dimmed = controller.stealth_dim(enable)
+        return {"dimmed": bool(dimmed)}
+
+    def pinch(self, udid: str, body: dict) -> dict:
+        require(body, "x", "y")
+        controller = get_adapter().controller(udid)
+        if not hasattr(controller, "pinch"):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED,
+                "免 WDA 双指缩放仅在 CoreDevice 模式下可用（iOS 27+）",
+            )
+        x, y = self._resolve_point(udid, controller, body, "x", "y")
+        scale = float(body.get("scale", 1.5) or 1.5)
+        duration = float(body.get("duration", 0.35) or 0.35)
+        controller.pinch(x, y, scale=scale, duration=duration)
+        return {"x": x, "y": y, "scale": scale, "duration": duration}
+
+    def touch_event(self, udid: str, body: dict) -> dict:
+        require(body, "phase", "x", "y")
+        controller = get_adapter().controller(udid)
+        if not hasattr(controller, "touch_event"):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED,
+                "连续触控流仅在免 WDA 的 CoreDevice 模式下可用（iOS 27+）",
+            )
+        phase = str(body["phase"]).strip().lower()
+        x, y = self._resolve_point(udid, controller, body, "x", "y")
+        controller.touch_event(phase, x, y)
+        return {"phase": phase, "x": x, "y": y}
+
+    @staticmethod
+    def wake_unlock(udid: str, passcode: str = "") -> dict:
+        controller = get_adapter().controller(udid)
+        if not hasattr(controller, "wake_unlock"):
+            controller.unlock()
+            return {"unlocked": True}
+        ok = controller.wake_unlock(passcode, enforce_limit=False)
+        return {"unlocked": bool(ok)}

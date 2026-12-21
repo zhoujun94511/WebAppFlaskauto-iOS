@@ -1,91 +1,167 @@
 <template>
-  <div class="card">
-    <strong>{{ t("control.title") }}</strong>
-
-    <div class="block">
-      <label class="muted">{{ t("control.systemAlert") }}</label>
-      <div class="row">
-        <button @click="checkAlert">{{ t("control.check") }}</button>
-        <button v-if="alert.present" class="primary" @click="doAlert('accept')">{{ t("control.accept") }}</button>
-        <button v-if="alert.present" @click="doAlert('dismiss')">{{ t("control.dismiss") }}</button>
+  <div class="ctrl-panel">
+    <!-- 1. Text Input & Keys -->
+    <section class="ctrl-group">
+      <div class="ctrl-group-head">
+        <Keyboard :size="14" />
+        <span>{{ t("control.textInput") }}</span>
       </div>
-      <span v-if="alert.present" class="muted" style="font-size: 0.72rem">{{ alert.text }}</span>
-      <span v-else-if="alertChecked" class="muted" style="font-size: 0.72rem">{{ t("control.noAlert") }}</span>
-    </div>
-
-    <div class="block">
-      <label class="muted">{{ t("control.textInput") }}</label>
-      <div class="row">
-        <input v-model="text" style="flex: 1; min-width: 0" :placeholder="t('control.typePlaceholder')" @keyup.enter="sendText" />
-        <button class="primary" @click="sendText">{{ t("control.send") }}</button>
+      <NInputGroup>
+        <NInput
+          v-model:value="text"
+          size="small"
+          clearable
+          :placeholder="t('control.typePlaceholder')"
+          @keyup.enter="sendText"
+        />
+        <NButton size="small" type="primary" @click="sendText">
+          <template #icon><Send :size="13" /></template>
+          {{ t("control.send") }}
+        </NButton>
+      </NInputGroup>
+      <div class="ctrl-grid-3">
+        <NButton size="small" secondary @click="ctrl.sendKey('backspace')">
+          <template #icon><Delete :size="13" /></template>
+          {{ t("control.backspace") }}
+        </NButton>
+        <NButton size="small" secondary @click="ctrl.sendKey('enter')">
+          <template #icon><CornerDownLeft :size="13" /></template>
+          {{ t("control.enter") }}
+        </NButton>
+        <NButton size="small" secondary @click="ctrl.sendKey('space')">
+          {{ t("control.space") }}
+        </NButton>
       </div>
-      <div class="row" style="margin-top: 6px">
-        <button @click="ctrl.sendKey('backspace')" :title="t('control.backspace')">⌫</button>
-        <button @click="ctrl.sendKey('enter')" :title="t('control.return')">{{ t("control.enter") }}</button>
-        <button @click="ctrl.sendKey('space')">{{ t("control.space") }}</button>
-      </div>
-    </div>
+    </section>
 
-    <div class="block">
-      <label class="muted">{{ t("control.app") }}</label>
-      <div class="row">
-        <SelectMenu
-          v-model="bundleId"
+    <!-- 2. Clipboard Sync -->
+    <section class="ctrl-group">
+      <div class="ctrl-group-head">
+        <Clipboard :size="14" />
+        <span>{{ t("control.clipboard") }}</span>
+      </div>
+      <NInputGroup>
+        <NInput
+          v-model:value="clip"
+          size="small"
+          clearable
+          :placeholder="t('control.clipPlaceholder')"
+          @keyup.enter="pushClip"
+        />
+        <NButton size="small" type="primary" secondary @click="pushClip">{{ t("control.push") }}</NButton>
+        <NButton size="small" secondary @click="pullClip">{{ t("control.pull") }}</NButton>
+      </NInputGroup>
+      <span class="ctrl-hint">{{ clipHintText }}</span>
+    </section>
+
+    <!-- 3. Quick App Launch / Terminate -->
+    <section class="ctrl-group">
+      <div class="ctrl-group-head">
+        <AppWindow :size="14" />
+        <span>{{ t("control.app") }}</span>
+      </div>
+      <div class="ctrl-row">
+        <NSelect
+          v-model:value="bundleId"
+          size="small"
+          filterable
+          :loading="appsLoading"
           :options="appOptions"
           :placeholder="appsLoading ? t('apps.loading') : t('control.noApps')"
-          :empty-text="appsLoading ? t('apps.loading') : t('control.noApps')"
           style="flex: 1; min-width: 0"
         />
-        <button class="card-action" :title="t('apps.refresh')" :disabled="appsLoading" @click="loadApps">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spin: appsLoading }"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        </button>
+        <NButton size="small" secondary :loading="appsLoading" :title="t('apps.refresh')" @click="loadApps">
+          <template #icon><RefreshCw :size="13" /></template>
+        </NButton>
       </div>
-      <div class="row" style="margin-top: 6px">
-        <button @click="doLaunch" :disabled="!bundleId">{{ t("control.launch") }}</button>
-        <button @click="doTerminate" :disabled="!bundleId">{{ t("control.terminate") }}</button>
+      <div class="ctrl-grid-2">
+        <NButton size="small" type="primary" secondary :disabled="!bundleId" @click="doLaunch">
+          <template #icon><Play :size="13" /></template>
+          {{ t("control.launch") }}
+        </NButton>
+        <NButton size="small" type="error" secondary :disabled="!bundleId" @click="doTerminate">
+          <template #icon><Square :size="12" /></template>
+          {{ t("control.terminate") }}
+        </NButton>
       </div>
-    </div>
+    </section>
 
-    <div class="block">
-      <label class="muted">{{ t("control.clipboard") }}</label>
-      <div class="row">
-        <input v-model="clip" style="flex: 1; min-width: 0" :placeholder="t('control.clipPlaceholder')" @keyup.enter="pushClip" />
-        <button class="primary" @click="pushClip">{{ t("control.push") }}</button>
-        <button @click="pullClip">{{ t("control.pull") }}</button>
+    <!-- 4. Screenshot & System Alert -->
+    <section class="ctrl-group">
+      <div class="ctrl-group-head">
+        <Camera :size="14" />
+        <span>{{ t("control.screenshot") }} · {{ t("control.systemAlert") }}</span>
       </div>
-      <span class="muted" style="font-size: 0.72rem">
-        {{ t("control.clipHint") }}
-      </span>
-    </div>
-
-    <div class="block">
-      <div class="row">
-        <button @click="doScreenshot">{{ t("control.screenshot") }}</button>
-        <button v-if="ctrl.lastScreenshot.value" @click="downloadShot">{{ t("control.download") }}</button>
+      <div class="ctrl-grid-2">
+        <NButton size="small" secondary @click="doScreenshot">
+          <template #icon><Camera :size="13" /></template>
+          {{ t("control.screenshot") }}
+        </NButton>
+        <NButton size="small" secondary @click="checkAlert">
+          <template #icon><Bell :size="13" /></template>
+          {{ t("control.check") }}
+        </NButton>
       </div>
-      <img v-if="ctrl.lastScreenshot.value" :src="ctrl.lastScreenshot.value" class="shot" />
-    </div>
+      <div v-if="alert.present" class="ctrl-row" style="margin-top: 2px">
+        <NButton size="small" type="primary" style="flex: 1" @click="doAlert('accept')">{{ t("control.accept") }}</NButton>
+        <NButton size="small" secondary style="flex: 1" @click="doAlert('dismiss')">{{ t("control.dismiss") }}</NButton>
+      </div>
+      <span v-if="alert.present" class="ctrl-hint">{{ alert.text }}</span>
+      <span v-else-if="alertChecked" class="ctrl-hint">{{ t("control.noAlert") }}</span>
+      <div v-if="ctrl.lastScreenshot.value" class="shot-wrap">
+        <img :src="ctrl.lastScreenshot.value" class="shot" />
+        <NButton size="tiny" type="primary" secondary block @click="downloadShot">
+          <template #icon><Download :size="12" /></template>
+          {{ t("control.download") }}
+        </NButton>
+      </div>
+    </section>
 
-    <p v-if="ctrl.error.value" class="banner err">{{ ctrl.error.value }}</p>
+    <NAlert v-if="ctrl.error.value" type="error" :bordered="false" style="padding: 6px 10px">
+      {{ ctrl.error.value }}
+    </NAlert>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { NAlert, NButton, NInput, NInputGroup, NSelect } from "naive-ui";
+import {
+  AppWindow,
+  Bell,
+  Camera,
+  Clipboard,
+  CornerDownLeft,
+  Delete,
+  Download,
+  Keyboard,
+  Play,
+  RefreshCw,
+  Send,
+  Square,
+} from "lucide-vue-next";
 import { useControl } from "../composables/useControl";
+import { useDevices } from "../composables/useDevices";
 import { useUiI18n } from "../composables/useUiI18n";
 import { useToast } from "../composables/useToast";
 import { appsApi } from "../api/apps";
-import SelectMenu from "./SelectMenu.vue";
 
 const props = defineProps({ udid: { type: String, required: true } });
 const { t } = useUiI18n();
 const { push: toast } = useToast();
+const { devices } = useDevices();
 const ctrl = useControl(props.udid);
-const text = ref("");
-const bundleId = ref("");
 
-// Installed apps for the launch/terminate picker (replaces free-text bundle id).
+const isCoreDevice = computed(() => {
+  const dev = devices.value.find((d) => d.udid === props.udid);
+  return (dev?.control_backend || dev?.capabilities?.control_backend) === "coredevice";
+});
+const clipHintText = computed(() =>
+  isCoreDevice.value ? t("control.clipHintCoreDevice") : t("control.clipHintWda"),
+);
+const text = ref("");
+const bundleId = ref(null);
+
 const apps = ref([]);
 const appsLoading = ref(false);
 const appOptions = computed(() =>
@@ -96,17 +172,17 @@ async function loadApps() {
   try {
     const d = await appsApi.list(props.udid);
     apps.value = (d.apps || []).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    // Keep current selection if still present, else pick the first app.
     if (!apps.value.some((a) => a.bundle_id === bundleId.value)) {
-      bundleId.value = apps.value[0]?.bundle_id || "";
+      bundleId.value = apps.value[0]?.bundle_id || null;
     }
   } catch {
-    /* not connected / WDA down — leave empty; the refresh button retries */
+    /* device not ready */
   } finally {
     appsLoading.value = false;
   }
 }
 onMounted(loadApps);
+
 const clip = ref("");
 const alert = ref({ present: false, text: "", buttons: [] });
 const alertChecked = ref(false);
@@ -119,49 +195,118 @@ async function doAlert(action) {
   await ctrl.alertAction(action);
   await checkAlert();
 }
-
-async function sendText() {
-  if (!text.value) return;
-  await ctrl.input(text.value);
-  text.value = "";
-  if (!ctrl.error.value) toast(t("toast.textSent"));
-}
-
 async function pushClip() {
-  if (!clip.value) return;
-  if (await ctrl.pushClipboard(clip.value)) toast(t("toast.clipPushed"));
-}
-
-async function doScreenshot() {
-  if (await ctrl.screenshot()) toast(t("toast.screenshotSaved"));
-}
-async function doLaunch() {
-  if (!bundleId.value) return;
-  await ctrl.launch(bundleId.value);
-  if (!ctrl.error.value) toast(t("toast.launched"));
-}
-async function doTerminate() {
-  if (!bundleId.value) return;
-  await ctrl.terminate(bundleId.value);
-  if (!ctrl.error.value) toast(t("toast.terminated"));
+  let content = clip.value;
+  if (!content && navigator.clipboard?.readText) {
+    try {
+      content = await navigator.clipboard.readText();
+      if (content) clip.value = content;
+    } catch { /* clipboard read permission denied */ }
+  }
+  if (!content) {
+    toast(t("control.clipEmptyInput"), "err");
+    return;
+  }
+  if (await ctrl.pushClipboard(content)) {
+    toast(t("toast.clipPushed"));
+  }
 }
 async function pullClip() {
   const r = await ctrl.pullClipboard();
-  clip.value = r.text || "";
-  if (!r.available && !r.text) ctrl.error.value = t("control.clipEmpty");
+  if (r?.text) {
+    clip.value = r.text;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(r.text).catch(() => {});
+    }
+    toast(t("toast.clipPulled"));
+  } else {
+    toast(t("control.clipEmpty"), "err");
+  }
 }
-
+async function sendText() {
+  if (!text.value) return;
+  if (await ctrl.input(text.value)) {
+    text.value = "";
+  }
+}
+async function doLaunch() {
+  if (!bundleId.value) return;
+  if (await ctrl.launch(bundleId.value)) {
+    toast(t("toast.launched"));
+  }
+}
+async function doTerminate() {
+  if (!bundleId.value) return;
+  if (await ctrl.terminate(bundleId.value)) {
+    toast(t("toast.terminated"));
+  }
+}
+async function doScreenshot() {
+  await ctrl.screenshot();
+}
 function downloadShot() {
-  const url = ctrl.lastScreenshot.value;
-  if (!url) return;
   const a = document.createElement("a");
-  a.href = url;
-  a.download = `screenshot-${props.udid.slice(0, 8)}-${Date.now()}.jpg`;
+  a.href = ctrl.lastScreenshot.value;
+  a.download = `ios-${props.udid.slice(0, 8)}-${Date.now()}.jpg`;
   a.click();
 }
 </script>
 
 <style scoped>
-.block { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.shot { margin-top: 8px; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+.ctrl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ctrl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ctrl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ctrl-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+.ctrl-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.shot-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.shot {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #000;
+}
 </style>

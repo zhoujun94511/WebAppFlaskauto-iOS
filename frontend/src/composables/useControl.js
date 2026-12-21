@@ -81,8 +81,10 @@ export function useControl(udid) {
     error.value = "";
     try {
       await controlApi.input(udid, text);
+      return true;
     } catch (e) {
       error.value = e.message;
+      return false;
     }
   }
 
@@ -158,8 +160,10 @@ export function useControl(udid) {
     error.value = "";
     try {
       await controlApi.launch(udid, bundleId);
+      return true;
     } catch (e) {
       error.value = e.message;
+      return false;
     }
   }
 
@@ -167,8 +171,10 @@ export function useControl(udid) {
     error.value = "";
     try {
       await controlApi.terminate(udid, bundleId);
+      return true;
     } catch (e) {
       error.value = e.message;
+      return false;
     }
   }
 

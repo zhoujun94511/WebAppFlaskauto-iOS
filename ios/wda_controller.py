@@ -194,18 +194,25 @@ class WDAController:
         self._session_request("POST", "/wda/pressButton", json={"name": name})
 
     def home(self) -> None:
-        """Open SpringBoard.
+        """Open SpringBoard (and dismiss Notification/Control Center overlays).
 
-        On iOS 18.6.2, ``pressButton`` name ``home`` returns 200 and leaves
-        the foreground app where it is (this phone has no Home button).
-        ``POST /wda/homescreen`` is the command that actually switches to
-        SpringBoard there, and it also succeeds on iOS 27. If that route is
-        missing, fall back to the hardware button.
+        - ``pressButton("home")`` sends ``XCUIDeviceButtonHome``, which dismisses
+          Control Center / Notification Center overlays on iOS.
+        - ``POST /wda/homescreen`` ensures any foreground app returns to
+          SpringBoard (on iOS 18 Face ID devices ``pressButton("home")`` alone
+          can leave a regular app open).
         """
+        pressed = False
+        try:
+            self.press_button("home")
+            pressed = True
+        except AppError:
+            pass
         try:
             self._request("POST", "/wda/homescreen")
         except AppError:
-            self.press_button("home")
+            if not pressed:
+                raise
 
     def lock(self) -> None:
         self._request("POST", "/wda/lock")

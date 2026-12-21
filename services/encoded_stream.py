@@ -31,8 +31,10 @@ class EncodedStreamSession:
         self.on_unhealthy = on_unhealthy
         self.provider_name = getattr(transport, "name", "hevc")
         self._thread: Optional[threading.Thread] = None
+        self._audio_thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._frames = 0
+        self._last_config: Optional[dict] = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -43,6 +45,11 @@ class EncodedStreamSession:
             target=self._run, name=f"hevc-bridge-{self.udid[:8]}", daemon=True
         )
         self._thread.start()
+        if hasattr(self.transport, "read_audio") and getattr(self.transport, "_enable_audio", False):
+            self._audio_thread = threading.Thread(
+                target=self._run_audio, name=f"audio-bridge-{self.udid[:8]}", daemon=True
+            )
+            self._audio_thread.start()
         _emit_safe(
             "stream:started",
             {"udid": self.udid, "provider": self.provider_name},
@@ -50,18 +57,17 @@ class EncodedStreamSession:
         )
 
     def _run(self) -> None:
-        misses = 0
         config_sent = False
         while not self._stop.is_set():
             packet = self.transport.read_packet()
             if self._stop.is_set():
                 break
             if packet is None:
-                misses += 1
-                if misses >= 30 or not self.transport.health():
+                # Native VFR hardware encoders (iOS 27 CoreDevice HEVC) emit no
+                # frames while the phone screen is static. Only treat the stream
+                # as unhealthy when the transport itself reports unhealthy.
+                if not self.transport.health():
                     _log.warning("hevc stream %s unhealthy, stopping", self.udid[:8])
-                    # Close the tunnel before recovery. ``_on_unhealthy`` also
-                    # releases, and a second ``stop`` on the transport is safe.
                     self.release()
                     _emit_safe(
                         "stream:error",
@@ -76,21 +82,18 @@ class EncodedStreamSession:
                         self.on_unhealthy(self.udid)
                     break
                 continue
-            misses = 0
             if (
                 not config_sent
                 and packet.codec_string
                 and packet.description
             ):
-                _emit_safe(
-                    "stream:hevc-config",
-                    {
-                        "udid": self.udid,
-                        "codec": packet.codec_string,
-                        "description": base64.b64encode(packet.description).decode("ascii"),
-                    },
-                    self.udid,
-                )
+                cfg = {
+                    "udid": self.udid,
+                    "codec": packet.codec_string,
+                    "description": base64.b64encode(packet.description).decode("ascii"),
+                }
+                self._last_config = cfg
+                _emit_safe("stream:hevc-config", cfg, self.udid)
                 config_sent = True
             if not config_sent:
                 continue
@@ -101,9 +104,37 @@ class EncodedStreamSession:
                 self.udid,
             )
 
+    def _run_audio(self) -> None:
+        while not self._stop.is_set():
+            chunk = self.transport.read_audio()
+            if self._stop.is_set():
+                break
+            if not chunk:
+                continue
+            _emit_safe(
+                "stream:audio",
+                {
+                    "udid": self.udid,
+                    "pcm": chunk,
+                    "sampleRate": 48000,
+                    "channels": 2,
+                },
+                self.udid,
+            )
+
     def request_keyframe(self) -> None:
         with suppress(Exception):
             self.transport.request_keyframe()
+
+    def send_config_to(self, room: str) -> bool:
+        """Replay cached HEVC codec config + request a fresh keyframe for a late-joining viewer."""
+        cfg = self._last_config
+        if not cfg:
+            return False
+        _emit_safe("stream:started", {"udid": self.udid, "provider": self.provider_name}, room)
+        _emit_safe("stream:hevc-config", cfg, room)
+        self.request_keyframe()
+        return True
 
     def release(self) -> None:
         """Close the device tunnel without joining this session thread.
@@ -120,6 +151,9 @@ class EncodedStreamSession:
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=2)
+        audio_thread = self._audio_thread
+        if audio_thread is not None and audio_thread is not threading.current_thread():
+            audio_thread.join(timeout=2)
 
     def status(self) -> dict:
         alive = self._thread is not None and self._thread.is_alive()

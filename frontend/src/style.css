@@ -1,413 +1,552 @@
 :root {
   color-scheme: dark;
-  /* Deep slate base (Android-aligned: #020617 → #0f172a → #111827). */
-  --bg: #0b1222;
-  --bg-glow-1: rgba(79, 70, 229, 0.30);
-  --bg-glow-2: rgba(37, 99, 235, 0.22);
-  --panel: rgba(15, 23, 42, 0.78);
-  --panel-solid: #131c30;
-  --panel-2: #1e293b;
-  --surface-1: rgba(30, 41, 59, 0.72);
-  --surface-2: rgba(30, 41, 59, 0.5);
-  --inset: #060b18;
-  --border: rgba(148, 163, 184, 0.18);
-  --border-strong: rgba(148, 163, 184, 0.32);
-  --text: #e2e8f0;
-  --text-strong: #f8fafc;
-  --muted: #94a3b8;
-  /* Blue-leaning accent (Android: blue #3b82f6 primary + indigo #6366f1). */
-  --primary: #3b82f6;
-  --primary-2: #6366f1;
-  --primary-fg: #fff;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --danger: #f87171;
-  --radius: 14px;
-  --shadow: 0 24px 56px rgba(0, 0, 0, 0.46);
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
-  --nav-w: 72px;
+  /* Precision Hardware Workbench — Dark Graphite Palette */
+  --bg: #090b10;
+  --grid-dot: rgba(148, 163, 184, 0.14);
+  --panel: rgba(15, 19, 27, 0.92);
+  --panel-solid: #0f131b;
+  --panel-2: #161b26;
+  --surface-1: #161b26;
+  --surface-2: rgba(255, 255, 255, 0.035);
+  --inset: #0a0d14;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text: #dce3ee;
+  --text-strong: #f4f7fb;
+  --muted: #8492a6;
+  /* Disciplined Cobalt Accent */
+  --primary: #2f81f7;
+  --primary-2: #4493f8;
+  --primary-fg: #ffffff;
+  --primary-soft: rgba(47, 129, 247, 0.15);
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --nav-w: 58px;
+  --topbar-h: 48px;
+  --subbar-h: 44px;
+  /* Hardware bezel stays machined dark graphite in both themes */
+  --bezel-bg: #11141b;
+  --bezel-border: rgba(255, 255, 255, 0.12);
+  --bezel-text: #e6edf7;
+  --bezel-muted: #8b98ab;
+  --bezel-btn-bg: rgba(255, 255, 255, 0.06);
+  --bezel-btn-hover: rgba(255, 255, 255, 0.13);
 }
 
-/* Light theme (toggled via <html data-theme="light">) */
+/* Daylight Studio Light Theme — High-Contrast Engineering Lab */
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #eef2f8;
-  --bg-glow-1: rgba(99, 102, 241, 0.10);
-  --bg-glow-2: rgba(56, 189, 248, 0.08);
-  --panel: rgba(255, 255, 255, 0.82);
+  --bg: #f1f4f8;
+  --grid-dot: rgba(15, 23, 42, 0.11);
+  --panel: rgba(255, 255, 255, 0.94);
   --panel-solid: #ffffff;
-  --panel-2: #eef2f7;
-  --surface-1: rgba(241, 245, 249, 0.9);
-  --surface-2: rgba(241, 245, 249, 0.7);
-  --text-strong: #0b1220;
-  --inset: #f1f5f9;
-  --border: rgba(15, 23, 42, 0.10);
+  --panel-2: #f5f7fa;
+  --surface-1: #f5f7fa;
+  --surface-2: #f8fafc;
+  --inset: #f4f6f9;
+  --border: rgba(15, 23, 42, 0.09);
   --border-strong: rgba(15, 23, 42, 0.16);
-  --text: #0f172a;
-  --muted: #5b6b82;
-  --shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
-  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.08);
+  --text: #1e293b;
+  --text-strong: #0b1220;
+  --muted: #5c6b80;
+  --primary: #0969da;
+  --primary-2: #1f7ae0;
+  --primary-soft: rgba(9, 105, 218, 0.10);
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #dc2626;
+  --shadow: 0 20px 50px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
 body {
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  font-size: 14px;
+  font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
   line-height: 1.45;
-  background:
-    radial-gradient(circle at top left, var(--bg-glow-1), transparent 30%),
-    radial-gradient(circle at top right, var(--bg-glow-2), transparent 24%),
-    linear-gradient(160deg, #020617 0%, #0f172a 44%, #111827 100%);
-  background-attachment: fixed;
-}
-[data-theme="light"] body {
-  background:
-    radial-gradient(circle at top left, var(--bg-glow-1), transparent 30%),
-    radial-gradient(circle at top right, var(--bg-glow-2), transparent 24%),
-    var(--bg);
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
 }
 
-/* ── buttons ─────────────────────────────────────────────── */
+/* ── compact precision buttons ────────────────────────────── */
 button {
   font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--panel-2);
   color: var(--text);
-  padding: 6px 13px;
-  /* Touch target: keep every button ≥40px tall (Apple HIG ≥44 / Material ≥48). */
-  min-height: 40px;
+  padding: 5px 11px;
+  min-height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  /* Never wrap a label one-glyph-per-line when the button gets squeezed in a
-     flex row (the recurring CJK vertical-text bug). */
   white-space: nowrap;
-  transition: border-color .15s, background .15s, transform .05s, box-shadow .15s;
+  transition: border-color .14s, background .14s, color .14s, transform .06s, box-shadow .14s;
 }
-button:hover:not(:disabled) { border-color: var(--primary-2); background: rgba(99, 102, 241, 0.12); }
-button:active:not(:disabled) { transform: translateY(1px); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-/* Visible keyboard focus (WCAG 2.4.7) — buttons/links/controls had none. */
+button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+}
+button:active:not(:disabled) { transform: translateY(0.5px); }
+button:disabled { opacity: 0.42; cursor: not-allowed; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 button.primary {
-  background: linear-gradient(180deg, var(--primary-2), var(--primary));
+  background: var(--primary);
   color: var(--primary-fg);
   border-color: transparent;
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
-button.primary:hover:not(:disabled) { filter: brightness(1.07); }
-button.danger { background: rgba(248, 113, 113, 0.12); color: #fca5a5; border-color: rgba(248, 113, 113, 0.4); }
-button.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.2); border-color: var(--danger); }
+button.primary:hover:not(:disabled) {
+  background: var(--primary-2);
+  color: var(--primary-fg);
+}
+button.danger {
+  background: rgba(239, 68, 68, 0.10);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.32);
+}
+button.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: var(--danger);
+  color: #fca5a5;
+}
+[data-theme="light"] button.danger {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+[data-theme="light"] button.danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
 
 input, select {
   font: inherit;
+  font-size: 13px;
   background: var(--inset);
   color: var(--text);
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  padding: 7px 11px;
-  min-height: 40px;
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  min-height: 32px;
+  transition: border-color .14s, box-shadow .14s;
 }
-input::placeholder { color: #5b6b82; }
+input::placeholder { color: var(--muted); opacity: 0.72; }
 input:focus, select:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 select option { background: var(--panel-solid); color: var(--text); }
-a { color: var(--primary-2); }
+a { color: var(--primary-2); text-decoration: none; }
+a:hover { text-decoration: underline; }
 
-/* ── layout ──────────────────────────────────────────────── */
-.app { min-height: 100%; padding: 18px 24px 40px; max-width: 1320px; margin: 0 auto; }
-.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-.page-head h1 { font-size: 1.2rem; margin: 0; font-weight: 650; letter-spacing: .2px; }
-.row { display: flex; gap: 10px; align-items: center; }
+/* ── common helpers ──────────────────────────────────────── */
+.app { min-height: 100%; padding: 18px 24px 40px; max-width: 1360px; margin: 0 auto; }
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.page-head h1 { font-size: 1.05rem; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+.row { display: flex; gap: 8px; align-items: center; }
 .muted { color: var(--muted); }
 
-/* ── pills / badges (with status dot) ────────────────────── */
+/* ── status pills (high contrast in both themes) ─────────── */
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
-  font-size: 0.75rem; font-weight: 600; padding: 3px 10px; border-radius: 999px;
-  border: 1px solid var(--border-strong); color: var(--muted); background: rgba(148,163,184,.08);
+  font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--muted); background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
 }
 .pill::before {
-  content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9;
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
 }
-.pill.on { background: rgba(52, 211, 153, 0.12); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.32); }
-.pill.off { background: rgba(248, 113, 113, 0.12); color: #fca5a5; border-color: rgba(248, 113, 113, 0.32); }
-.pill.warn { background: rgba(251, 191, 36, 0.12); color: #fcd34d; border-color: rgba(251, 191, 36, 0.32); }
+.pill.on   { color: #4ade80; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.32); }
+.pill.off  { color: #f87171; background: rgba(239, 68, 68, 0.11); border-color: rgba(239, 68, 68, 0.30); }
+.pill.warn { color: #fbbf24; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.32); }
+
+[data-theme="light"] .pill.on   { color: #0f7b46; background: #e7f7ee; border-color: #a7e3c3; }
+[data-theme="light"] .pill.off  { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+[data-theme="light"] .pill.warn { color: #b45309; background: #fffbeb; border-color: #fde68a; }
 
 /* ── banners ─────────────────────────────────────────────── */
-.banner { padding: 9px 13px; border-radius: 10px; margin-bottom: 12px; font-size: 0.86rem; }
-.banner.warn { background: rgba(251, 191, 36, 0.1); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.28); }
-.banner.err { background: rgba(248, 113, 113, 0.1); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.3); }
+.banner { padding: 8px 12px; border-radius: var(--radius-sm); margin-bottom: 10px; font-size: 12.5px; }
+.banner.warn { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+.banner.err  { background: rgba(239, 68, 68, 0.12); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+[data-theme="light"] .banner.warn { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+[data-theme="light"] .banner.err  { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
 
-/* ── cards / panels ──────────────────────────────────────── */
+/* ── cards & docked inspector sections ───────────────────── */
 .card {
-  background: var(--panel);
+  background: var(--panel-solid);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 15px;
+  padding: 14px;
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(8px);
 }
-.card strong { font-weight: 650; letter-spacing: .2px; }
-.card .block { margin-top: 13px; display: flex; flex-direction: column; gap: 6px; }
-.card label.muted { font-size: 0.74rem; text-transform: uppercase; letter-spacing: .5px; }
+.card strong { font-weight: 600; font-size: 13px; color: var(--text-strong); }
+.card .block { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.card label.muted { font-size: 11px; font-weight: 600; color: var(--muted); }
 
-.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-
-/* Device stage — Android-style 3 columns: info/actions | screen | panels. */
-/* The control panel is hidden by default (toggled by the device-card "更多"
-   button): the stage is info column + centered device. When opened it docks as a
-   third column and the device recenters — no overlay, no page-shift. */
-.stage { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
-.stage.with-drawer { grid-template-columns: 300px minmax(0, 1fr) 380px; }
-@media (max-width: 980px) { .stage, .stage.with-drawer { grid-template-columns: 1fr; } }
-.stage-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-/* On the wide (multi-column) layout, pin the info column and let IT scroll
-   internally instead of stretching the whole page — the long device-info card
-   (+ reservation + quick actions) was forcing the single-device stage to scroll
-   even on big screens. On the stacked mobile layout (≤980px) it scrolls with the
-   page as normal. */
-@media (min-width: 981px) {
-  .stage-left {
-    position: sticky; top: 16px; align-self: start;
-    max-height: calc(100vh - 240px); overflow-y: auto; overflow-x: hidden;
-    scrollbar-gutter: stable;
-  }
+/* ── app shell: sleek 58px nav rail + 48px topbar + full-bleed workbench ── */
+.shell {
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  min-height: 100vh;
 }
-
-/* Single-device center card (header chip · screen · action toolbar) — mirrors
-   the Android DeviceCard. The card hugs the device aspect ratio and centers. */
-.device-card {
-  position: relative;
-  display: flex; flex-direction: column; overflow: hidden;
-  width: 100%; margin: 0 auto;
-  max-width: min(100%, calc((100vh - 250px) * var(--card-aspect, 0.49)));
-  background: var(--panel); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(8px);
-  transition: border-color .25s ease, box-shadow .25s ease;
+.shell-main { display: flex; flex-direction: column; min-width: 0; min-height: 100vh; }
+.shell-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px 32px;
+  width: 100%;
+  min-height: 0;
 }
-/* Live (streaming) state — two-layer halo, mirrors Android `.device-card.active`
-   + `.device-card.active .device-card-screen`:
-     LAYER 1 (static, on the CARD): blue-tinted border + 2px outer ring around
-             the whole card. Always-on while live; reads as "this card is the
-             selected/active device".
-     LAYER 2 (pulsing, on the SCREEN): tight crisp double-line that breathes
-             around the device screen area itself. Uses spread-only shadows
-             (no blur radius) so the ring is hard-edged like Android's, not
-             a fuzzy glow.
-   Card chrome (header title, footer button row) sits OUTSIDE the inner pulse
-   because the wrap occupies only the screen area between header and footer.
-   The pulse is painted on .screen-wrap itself — an element's own box-shadow
-   is painted OUTSIDE its border-box and is NEVER clipped by that element's
-   own `overflow: hidden` (overflow clips only descendants). Putting it on the
-   inner <video> instead — as an earlier attempt did — was wrong because then
-   the shadow IS a descendant of the wrap and DOES get clipped.
-   Card-level `overflow: hidden` would still clip the wrap's outward halo AND
-   the card's own outer 2px ring, so relax it whenever .live. */
-.device-card.live {
-  overflow: visible;
-  border-color: rgba(59, 130, 246, 0.7);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.22), var(--shadow);
+.shell-content.is-workbench {
+  padding: 0;
+  overflow: hidden;
+  height: calc(100vh - var(--topbar-h));
 }
-.device-card.live .screen-wrap {
-  animation: device-card-glow 2.2s ease-in-out infinite;
-}
-@keyframes device-card-glow {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.16), 0 0 0 5px rgba(59, 130, 246, 0.02); }
-  50%      { box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.32), 0 0 0 7px rgba(59, 130, 246, 0.08); }
-}
-/* Light mode: deeper blue (Android's `--primary-border` light value, #2563eb / rgb(37,99,235))
-   so the static outline + pulse both stay readable on a white card. */
-[data-theme="light"] .device-card.live {
-  border-color: rgba(37, 99, 235, 0.6);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12), var(--shadow);
-}
-[data-theme="light"] .device-card.live .screen-wrap {
-  animation-name: device-card-glow-light;
-}
-@keyframes device-card-glow-light {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.22), 0 0 0 5px rgba(37, 99, 235, 0.04); }
-  50%      { box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.40), 0 0 0 7px rgba(37, 99, 235, 0.10); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .device-card.live .screen-wrap { animation: none; box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.24), 0 0 0 6px rgba(59, 130, 246, 0.05); }
-  [data-theme="light"] .device-card.live .screen-wrap { box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.32), 0 0 0 6px rgba(37, 99, 235, 0.07); }
-}
-.device-card-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px 14px;
-  /* No border-bottom — Android mirrors this: header sits flush above the
-     screen so the live halo + card border are the only chrome separators. */
-}
-.device-card-title { font-weight: 650; font-size: 0.9rem; letter-spacing: .2px; }
-.device-card-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px;
-  color: var(--muted); background: rgba(148, 163, 184, 0.1); border: 1px solid var(--border-strong);
-}
-.device-card-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.device-card-chip.on { color: #6ee7b7; background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.32); }
-.device-card-chip.off { color: #fcd34d; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.32); }
-/* Inside the card the screen is frameless — the card provides the chrome.
-   ALSO zero the wrap's padding and let it overflow: the .live glow is a
-   box-shadow on .screen-img (the video element); an ancestor with
-   overflow:hidden would clip that shadow, and a non-zero padding would push
-   the glow's inner ring away from the video edges. Both must be neutralized
-   here for the halo to actually hug the video (status-bar → gesture-bar,
-   left/right flush). DeviceScreen's scoped .screen-wrap keeps overflow:hidden
-   + padding for the standalone (grid-tile) use; we only relax it INSIDE
-   .device-card where the card owns the chrome.
-   SPECIFICITY: DeviceScreen.vue's scoped style compiles to
-   `.screen-wrap[data-v-xxxx]` — specificity (0,2,0). A plain
-   `.device-card .screen-wrap` is also (0,2,0); since Vue injects scoped
-   styles AFTER the global stylesheet, the scoped rule would WIN the tie and
-   re-impose padding:10px + overflow:hidden, clipping the halo. Chaining
-   `.device-card.device-card` lifts us to (0,3,0) so this override stays
-   authoritative without resorting to !important. */
-.device-card.device-card .screen-wrap {
-  border: none; border-radius: 0; box-shadow: none; min-height: 0;
-  padding: 0; overflow: visible;
-}
-.device-card-actions {
-  display: flex; align-items: center; gap: 6px;
-  padding: 8px 12px;
-  /* No border-top — mirrors Android: footer sits flush below the screen. */
-}
-.card-action { min-height: 36px; width: 42px; padding: 0; }
-.card-action svg { width: 18px; height: 18px; }
-.card-action-spacer { flex: 1; }
-.card-action.active { color: var(--primary-fg); background: linear-gradient(180deg, var(--primary-2), var(--primary)); border-color: transparent; }
-
-/* ── app shell: left nav rail + sticky header + scrollable main ──── */
-.shell { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); min-height: 100vh; }
-.shell-main { display: flex; flex-direction: column; min-width: 0; }
-.shell-content { flex: 1; padding: 18px 24px 40px; max-width: 1360px; width: 100%; margin: 0 auto; }
 
 .nav-rail {
   position: sticky; top: 0; align-self: start; height: 100vh;
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 14px 0; width: var(--nav-w);
-  background: var(--panel); border-right: 1px solid var(--border); backdrop-filter: blur(10px);
+  padding: 10px 0 12px; width: var(--nav-w);
+  background: var(--panel-solid);
+  border-right: 1px solid var(--border);
+  z-index: 30;
 }
-.nav-rail .nav-brand { width: 34px; height: 34px; border-radius: 9px; margin-bottom: 10px; }
+.nav-rail .nav-brand {
+  width: 30px; height: 30px; border-radius: 8px; margin-bottom: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
 .nav-item {
-  position: relative; width: 56px; min-height: 48px; border-radius: 12px;
-  /* icon stacked ABOVE the label (column), so the label reads horizontally
-     instead of wrapping one glyph per line in a too-narrow row. */
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  padding: 6px 2px;
+  position: relative; width: 44px; min-height: 42px; border-radius: 9px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 4px 2px;
   background: transparent; border: 1px solid transparent; color: var(--muted);
-  cursor: pointer; transition: background .15s, color .15s;
+  cursor: pointer; transition: background .14s, color .14s;
 }
-.nav-item svg { width: 22px; height: 22px; }
-.nav-item:hover { color: var(--text); background: var(--surface-2); }
-.nav-item.active { color: var(--text-strong); background: rgba(59, 130, 246, 0.16); border-color: rgba(59,130,246,.34); }
+.nav-item svg { width: 18px; height: 18px; }
+.nav-item:hover { color: var(--text-strong); background: var(--surface-2); border-color: transparent; }
+.nav-item.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: transparent;
+}
 .nav-item.active::before {
-  content: ""; position: absolute; left: -8px; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 22px; border-radius: 2px; background: var(--primary);
+  content: ""; position: absolute; left: -7px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 20px; border-radius: 2px; background: var(--primary);
 }
-.nav-label { font-size: 0.62rem; line-height: 1; white-space: nowrap; }
+.nav-label { font-size: 10px; font-weight: 500; line-height: 1; white-space: nowrap; }
 .nav-spacer { flex: 1; }
 
 .topbar {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: 25;
+  height: var(--topbar-h);
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 24px; background: var(--panel); /* theme-aware (was a hardcoded dark slate that showed as a gray band in light mode) */
-  border-bottom: 1px solid var(--border); backdrop-filter: blur(10px);
+  padding: 0 18px;
+  background: var(--panel-solid);
+  border-bottom: 1px solid var(--border);
 }
-@media (max-width: 760px) { .shell { grid-template-columns: 56px minmax(0,1fr); } .shell-content { padding: 14px; } }
-
-/* Unified topbar controls — one pill family (matches the theme/language pills):
-   40px tall, fully-rounded, --panel surface, --border-strong outline. */
-.topbar-actions { gap: 8px; }
+.topbar-title {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13.5px; font-weight: 600; color: var(--text-strong); letter-spacing: -0.01em;
+}
+.topbar-actions { gap: 6px; }
 .topbar-actions .ghost {
-  border-radius: 999px; border: 1px solid var(--border-strong);
-  background: var(--panel); color: var(--muted); padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 10px;
+  min-height: 30px;
+  font-size: 12px;
 }
-.topbar-actions .ghost:hover:not(:disabled) { color: var(--text); border-color: var(--primary-2); background: var(--panel); }
-.topbar-actions .ghost svg { width: 16px; height: 16px; flex: 0 0 auto; }
-.topbar-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--border); }
-/* Segmented view switch — one pill track, raised active segment. */
+.topbar-actions .ghost:hover:not(:disabled) {
+  color: var(--text-strong);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.topbar-actions .ghost svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.topbar-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+
+/* Segmented view switch */
 .seg {
-  display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 3px;
-  border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel);
+  display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 2px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--inset);
 }
 .seg-btn {
   min-height: 0; height: 100%; border: none; background: transparent; color: var(--muted);
-  border-radius: 999px; padding: 0 13px; gap: 6px; font-size: 0.86rem;
+  border-radius: 6px; padding: 0 10px; gap: 5px; font-size: 12px; font-weight: 500;
 }
-.seg-btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
-.seg-btn:hover:not(.active) { color: var(--text); background: transparent; }
-.seg-btn.active { background: rgba(59, 130, 246, 0.16); color: var(--text-strong); }
+.seg-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.seg-btn:hover:not(.active) { color: var(--text-strong); background: transparent; border-color: transparent; }
+.seg-btn.active {
+  background: var(--panel-solid);
+  color: var(--text-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
 .topbar-actions svg.spin { animation: topbar-spin 0.8s linear infinite; transform-origin: center; }
 @keyframes topbar-spin { to { transform: rotate(360deg); } }
 
-/* ── QuickInfo device card (mirrors the Android QuickInfoCard) ───── */
-.quick-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.quick-card-head .qc-model { font-size: 1.05rem; font-weight: 680; color: var(--text-strong); }
-.quick-card-head .qc-sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
-.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 14px; }
-.metric-tile {
-  display: flex; align-items: center; gap: 10px; padding: 10px;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+/* ── Split-Pane Single-Device Workbench ──────────────────── */
+.workbench-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
-.metric-ring { width: 44px; height: 44px; flex: 0 0 auto; }
+.workbench-subbar {
+  flex: 0 0 auto;
+  min-height: var(--subbar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+  background: var(--panel-solid);
+  border-bottom: 1px solid var(--border);
+}
+.workbench-subbar-left {
+  display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;
+}
+.workbench-subbar-right {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+}
+.stage.with-drawer {
+  grid-template-columns: 296px minmax(0, 1fr) 368px;
+}
+
+/* Left docked inspector */
+.stage-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel-solid);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+/* Flatten child cards inside docked left inspector into architectural hairline sections */
+.stage-left > .card,
+.stage-left > .resv {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding: 14px 16px !important;
+}
+.stage-left > :last-child {
+  border-bottom: none !important;
+}
+
+/* Center Studio Canvas with engineering dot-grid */
+.stage-canvas {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* ── Machined Hardware Device Frame (.device-card) ───────── */
+.device-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0 auto;
+  max-width: min(100%, calc((100vh - var(--topbar-h) - var(--subbar-h) - 116px) * var(--card-aspect, 0.49)));
+  background: var(--bezel-bg);
+  border: 1px solid var(--bezel-border);
+  border-radius: 24px;
+  padding: 8px 8px 6px;
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.device-card.live {
+  border-color: rgba(47, 129, 247, 0.65);
+  box-shadow:
+    0 0 0 2px rgba(47, 129, 247, 0.18),
+    var(--shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.device-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 8px;
+  color: var(--bezel-text);
+}
+.device-card-title {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: var(--bezel-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.device-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--bezel-muted);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  font-variant-numeric: tabular-nums;
+}
+.device-card-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.device-card-chip.on  { color: #4ade80; background: rgba(34, 197, 94, 0.15); border-color: rgba(34, 197, 94, 0.35); }
+.device-card-chip.off { color: #fbbf24; background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.35); }
+
+.device-card.device-card .screen-wrap {
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #000000;
+}
+
+/* Machined Hardware Control Dock */
+.device-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 2px 2px;
+}
+.card-action {
+  min-height: 30px;
+  width: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--bezel-btn-bg);
+  color: var(--bezel-text);
+}
+.card-action:hover:not(:disabled) {
+  background: var(--bezel-btn-hover);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.card-action svg { width: 15px; height: 15px; }
+.card-action-spacer { flex: 1; }
+.card-action.active {
+  color: #ffffff;
+  background: var(--primary);
+  border-color: transparent;
+}
+
+/* ── QuickInfo Hardware Specs ────────────────────────────── */
+.quick-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.quick-card-head .qc-model { font-size: 14px; font-weight: 650; color: var(--text-strong); letter-spacing: -0.01em; }
+.quick-card-head .qc-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.metric-tile {
+  display: flex; align-items: center; gap: 8px; padding: 8px 9px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+}
+.metric-ring { width: 38px; height: 38px; flex: 0 0 auto; }
 .metric-ring text { fill: var(--text-strong); font-size: 11px; font-weight: 700; }
 .metric-meta { min-width: 0; }
-.metric-meta .mm-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
-.metric-meta .mm-value { font-size: 0.84rem; font-weight: 600; }
+.metric-meta .mm-label { font-size: 10.5px; color: var(--muted); font-weight: 500; }
+.metric-meta .mm-value { font-size: 12px; font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .ring-ok { color: var(--ok); } .ring-warn { color: var(--warn); } .ring-danger { color: var(--danger); }
 
-.info-table { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 0; }
-.info-table dt { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
-.info-table dd { margin: 0; font-size: 0.82rem; text-align: right; word-break: break-word; }
-.info-table dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
-.qc-chip {
-  font-size: 0.68rem; font-weight: 600; padding: 3px 9px; border-radius: 999px;
-  border: 1px solid var(--border-strong); color: var(--muted); background: rgba(148,163,184,.1);
+.info-table { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; }
+.info-table dt { color: var(--muted); font-size: 11.5px; white-space: nowrap; padding: 1px 0; }
+.info-table dd {
+  margin: 0; font-size: 12px; text-align: right; word-break: break-word;
+  color: var(--text); font-variant-numeric: tabular-nums; padding: 1px 0;
 }
-.qc-chip.conn-usb { color: #93c5fd; border-color: rgba(59,130,246,.4); background: rgba(59,130,246,.12); }
+.info-table dd.mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.info-table dd.copyable {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-right: -4px;
+  transition: background .12s, color .12s;
+}
+.info-table dd.copyable:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.qc-chip {
+  font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px;
+  border: 1px solid var(--border); color: var(--muted); background: var(--surface-2);
+}
+.qc-chip.conn-usb {
+  color: var(--primary);
+  border-color: rgba(47, 129, 247, 0.35);
+  background: var(--primary-soft);
+}
 
-/* ── scrollbars ──────────────────────────────────────────── */
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 8px; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.4); }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+
+/* ── subtle engineering scrollbars ───────────────────────── */
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.42); }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* ── light-theme contrast fixes ──────────────────────────────
-   Pills / banners / danger button use pastel text tuned for the dark
-   background; on the light theme that text sat on a near-white tint at
-   ~1.7:1 (WCAG fails). Re-pair them with dark text on a light tint. */
-[data-theme="light"] .pill.on   { color: #067647; background: #ecfdf3; border-color: #a6f4c5; }
-[data-theme="light"] .pill.off  { color: #b42318; background: #fef3f2; border-color: #fecdca; }
-[data-theme="light"] .pill.warn { color: #b54708; background: #fffaeb; border-color: #fedf89; }
-[data-theme="light"] .banner.warn { color: #b54708; background: #fffaeb; border-color: #fedf89; }
-[data-theme="light"] .banner.err  { color: #b42318; background: #fef3f2; border-color: #fecdca; }
-[data-theme="light"] button.danger { color: #b42318; background: #fef3f2; border-color: #fda29b; }
-[data-theme="light"] button.danger:hover:not(:disabled) { background: #fee4e2; border-color: #f97066; }
-
-/* ── responsive: phones ──────────────────────────────────────
-   The top bar (brand + user/logout/language/theme) overflowed narrow
-   viewports and forced horizontal scroll. Let it wrap and tighten gutters. */
-@media (max-width: 600px) {
-  .app { padding: 12px 14px 32px; }
-  .topbar { flex-wrap: wrap; gap: 10px; row-gap: 12px; }
-  .topbar > .row { flex-wrap: wrap; justify-content: flex-end; }
-  .page-head { flex-wrap: wrap; gap: 10px; }
+/* ── responsive breakpoints ──────────────────────────────── */
+@media (max-width: 1024px) {
+  .shell-content.is-workbench { height: auto; overflow: visible; }
+  .stage, .stage.with-drawer { grid-template-columns: 1fr; overflow: visible; }
+  .stage-left { border-right: none; border-bottom: 1px solid var(--border); }
+  .stage-canvas { min-height: 520px; }
+}
+@media (max-width: 760px) {
+  :root { --nav-w: 50px; }
+  .topbar { padding: 0 12px; height: auto; min-height: var(--topbar-h); flex-wrap: wrap; padding-block: 6px; }
+  .workbench-subbar { flex-wrap: wrap; padding: 8px 12px; }
 }
 
-/* Respect users who ask for less motion (vestibular safety). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .001ms !important;

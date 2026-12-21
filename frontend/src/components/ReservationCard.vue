@@ -1,47 +1,61 @@
 <template>
-  <div class="resv" :class="stateClass">
-    <!-- Free → pick a duration, then claim (mirrors Android's duration picker). -->
+  <div class="resv-wrap" :class="{ compact }">
     <template v-if="!res">
-      <div class="resv-head">
-        <span class="pill on">{{ t("reservation.free") }}</span>
-      </div>
-      <div class="resv-actions">
-        <SelectMenu v-model="minutes" :options="durationOptions" style="flex: 1; min-width: 0" />
-        <button class="primary" :disabled="busy" @click="doClaim">{{ t("reservation.reserve") }}</button>
-      </div>
+      <NTag size="small" round :bordered="false" type="success">{{ t("reservation.free") }}</NTag>
+      <NSelect
+        v-model:value="minutes"
+        size="small"
+        :options="durationOptions"
+        :style="compact ? 'width: 96px' : 'flex: 1; min-width: 96px'"
+      />
+      <NButton size="small" type="primary" :loading="busy" @click="doClaim">
+        {{ t("reservation.reserve") }}
+      </NButton>
     </template>
 
     <template v-else-if="res.is_mine">
-      <div class="resv-head">
-        <span class="pill on">{{ t("reservation.yours") }} · {{ countdown }}</span>
-      </div>
-      <div class="resv-actions">
-        <SelectMenu v-model="minutes" :options="durationOptions" style="flex: 1; min-width: 0" />
-        <button :disabled="busy" @click="doClaim">{{ t("reservation.extend") }}</button>
-        <button class="danger" :disabled="busy" @click="doRelease">{{ t("reservation.release") }}</button>
-      </div>
+      <NTag size="small" round :bordered="false" type="info">
+        {{ t("reservation.yours") }} · {{ countdown }}
+      </NTag>
+      <NSelect
+        v-model:value="minutes"
+        size="small"
+        :options="durationOptions"
+        :style="compact ? 'width: 92px' : 'flex: 1; min-width: 92px'"
+      />
+      <NButton size="small" secondary :loading="busy" @click="doClaim">
+        {{ t("reservation.extend") }}
+      </NButton>
+      <NButton size="small" type="error" secondary :loading="busy" @click="doRelease">
+        {{ t("reservation.release") }}
+      </NButton>
     </template>
 
     <template v-else>
-      <div class="resv-head">
-        <span class="pill warn">{{ res.username }} · {{ countdown }}</span>
-        <button v-if="isAdmin" class="danger mini-btn" :disabled="busy" @click="doRelease">{{ t("reservation.forceRelease") }}</button>
-      </div>
+      <NTag size="small" round :bordered="false" type="warning">
+        {{ res.username }} · {{ countdown }}
+      </NTag>
+      <NButton v-if="isAdmin" size="small" type="error" secondary :loading="busy" @click="doRelease">
+        {{ t("reservation.forceRelease") }}
+      </NButton>
     </template>
 
-    <span v-if="error" class="muted err-text">{{ error }}</span>
+    <span v-if="error" class="resv-err">{{ error }}</span>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { NButton, NSelect, NTag } from "naive-ui";
 import { useReservations } from "../composables/useReservations";
 import { useAuth } from "../composables/useAuth";
 import { useUiI18n } from "../composables/useUiI18n";
 import { useToast } from "../composables/useToast";
-import SelectMenu from "./SelectMenu.vue";
 
-const props = defineProps({ udid: { type: String, required: true } });
+const props = defineProps({
+  udid: { type: String, required: true },
+  compact: { type: Boolean, default: false },
+});
 const { state, get, claim, release } = useReservations();
 const { isAdmin } = useAuth();
 const { t } = useUiI18n();
@@ -52,7 +66,6 @@ const error = ref("");
 const now = ref(Date.now());
 let timer = null;
 
-// Chosen reservation duration (defaults to the server's default, capped at max).
 const minutes = ref(state.defaultMinutes || 60);
 function fmtDuration(m) {
   return m % 60 === 0 ? `${m / 60} ${t("reservation.hours")}` : `${m} ${t("reservation.minutes")}`;
@@ -63,7 +76,6 @@ const durationOptions = computed(() => {
 });
 
 const res = computed(() => get(props.udid));
-const stateClass = computed(() => (!res.value ? "free" : res.value.is_mine ? "mine" : "other"));
 
 const countdown = computed(() => {
   if (!res.value) return "";
@@ -77,7 +89,7 @@ const countdown = computed(() => {
 async function doClaim() {
   busy.value = true;
   error.value = "";
-  const wasReserved = !!res.value; // distinguishes Extend from a fresh Reserve
+  const wasReserved = !!res.value;
   try {
     await claim(props.udid, minutes.value);
     toast(t(wasReserved ? "toast.extended" : "toast.reserved"));
@@ -100,21 +112,22 @@ async function doRelease() {
   }
 }
 
-onMounted(() => {
-  timer = setInterval(() => (now.value = Date.now()), 1000);
-});
+onMounted(() => { timer = setInterval(() => { now.value = Date.now(); }, 1000); });
 onUnmounted(() => clearInterval(timer));
 </script>
 
 <style scoped>
-.resv {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 8px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--inset); font-size: 0.78rem;
+.resv-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.resv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.resv-actions { display: flex; align-items: center; gap: 6px; }
-.resv-actions button { min-height: 34px; padding: 5px 12px; }
-.mini-btn { min-height: 30px; padding: 3px 10px; font-size: 0.72rem; }
-.err-text { color: var(--danger); }
+.resv-wrap.compact {
+  flex-wrap: nowrap;
+}
+.resv-err {
+  font-size: 11.5px;
+  color: var(--danger);
+}
 </style>

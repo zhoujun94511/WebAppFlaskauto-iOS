@@ -12,7 +12,6 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))  # project root for utils./app imports
 
-import os
 import subprocess
 import sys
 import time
@@ -23,7 +22,7 @@ from typing import cast
 import requests
 import socketio
 
-from e2e_common import admin_session
+from e2e_common import admin_session, disconnect_connected, isolated_backend_env
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT, TUNNEL_PORT = 5097, 28297
@@ -45,10 +44,11 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def start_backend() -> subprocess.Popen:
-    env = os.environ.copy()
-    env.update(PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
-               IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18300",
-               IOS_DEVICE_IDLE_TIMEOUT=str(IDLE))
+    env = isolated_backend_env(
+        PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
+        IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18300",
+        IOS_DEVICE_IDLE_TIMEOUT=str(IDLE),
+    )
     print(f"[boot] backend on :{PORT} (idle timeout {IDLE}s)…", flush=True)
     p = subprocess.Popen([sys.executable, "app.py"], cwd=str(ROOT), env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -114,6 +114,8 @@ def main() -> int:
     try:
         run()
     finally:
+        with suppress(Exception):
+            disconnect_connected(_session(), BASE)
         teardown(p)
     print("\n" + "=" * 50, flush=True)
     print(f"RESULT: {'PASS' if not _fails else 'FAIL ' + str(_fails)}", flush=True)

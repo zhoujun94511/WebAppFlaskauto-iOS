@@ -45,7 +45,7 @@ def claim():
             int(body.get("minutes") or reservations.DEFAULT_RESERVATION_MINUTES),
         )
     except reservations.ReservationError as exc:
-        raise AppError(ErrorCode.CONFLICT, str(exc))
+        raise AppError(ErrorCode.CONFLICT, str(exc)) from exc
     return {"reservation": _public(res, me)}
 
 

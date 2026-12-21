@@ -154,7 +154,7 @@ def test_closed_werkzeug_websocket_does_not_return_an_empty_body():
 def test_http_and_started_websocket_pass_through():
     from app import _WerkzeugClosedWebsocket
 
-    def started(environ, start_response):
+    def started(_environ, start_response):
         start_response("200 OK", [])
         return [b"ok"]
 
@@ -164,7 +164,7 @@ def test_http_and_started_websocket_pass_through():
     wrapped = _WerkzeugClosedWebsocket(started)
     seen = {}
 
-    def start(status, headers, exc_info=None):
+    def start(status, _headers, _exc_info=None):
         seen["status"] = status
 
     assert wrapped({"HTTP_UPGRADE": "websocket", "werkzeug.socket": object()}, start) == [b"ok"]
@@ -197,12 +197,14 @@ def test_werkzeug_hides_socketio_polling():
     warning = logging.LogRecord("app", logging.WARNING, __file__, 1, "hello", (), None)
     info_streams = [
         handler.stream for handler in root.handlers
-        if getattr(handler, "stream", None) in (sys.stdout, sys.stderr)
+        if isinstance(handler, logging.StreamHandler)
+        and handler.stream in (sys.stdout, sys.stderr)
         and info.levelno >= handler.level and handler.filter(info)
     ]
     warning_streams = [
         handler.stream for handler in root.handlers
-        if getattr(handler, "stream", None) in (sys.stdout, sys.stderr)
+        if isinstance(handler, logging.StreamHandler)
+        and handler.stream in (sys.stdout, sys.stderr)
         and warning.levelno >= handler.level and handler.filter(warning)
     ]
     assert info_streams == [sys.stdout]

@@ -2,6 +2,7 @@
   <div
     class="screen-wrap"
     @pointerdown.prevent="onDown"
+    @pointermove.prevent="onMove"
     @pointerup.prevent="onUp"
     @pointercancel="onCancel"
     @dblclick.prevent="onDblClick"
@@ -37,15 +38,19 @@
 <script setup>
 import { ref, watch, nextTick } from "vue";
 import { useControl } from "../composables/useControl";
+import { useSocket } from "../composables/useSocket";
 import { useUiI18n } from "../composables/useUiI18n";
 
 const { t } = useUiI18n();
+const { emit: emitSocket } = useSocket();
 
 const props = defineProps({
   udid: { type: String, required: true },
   frame: { type: String, default: "" },
   stream: { type: Object, default: null }, // MediaStream (WebRTC) or null
   hevc: { type: Boolean, default: false }, // WebCodecs canvas (native HEVC)
+  continuousTouch: { type: Boolean, default: false }, // CoreDevice 60Hz HID touch stream
+  interactive: { type: Boolean, default: true }, // false for read-only grid previews
   rtcControl: { type: Function, default: null }, // send input over the RTC data channel
   onMedia: { type: Function, default: null }, // receives the canvas/video/img element
 });
@@ -75,22 +80,56 @@ watch(
 const TAP_MAX_DIST = 10;
 const TAP_MAX_MS = 400;
 const LONG_PRESS_MS = 500; // hold in place longer than this → long-press
+const MOVE_THROTTLE_MS = 16; // ~60 Hz continuous HID touch streaming
 let start = null;
+let streamingTouch = false;
+let lastMoveAt = 0;
 
 function point(ev) {
   const rect = mediaRef.value.getBoundingClientRect();
   return { x: ev.clientX - rect.left, y: ev.clientY - rect.top, w: rect.width, h: rect.height };
 }
 
+function sendContinuousTouch(phase, p) {
+  emitSocket("control:touch", {
+    udid: props.udid,
+    phase,
+    x: Math.round(p.x),
+    y: Math.round(p.y),
+    display_width: p.w,
+    display_height: p.h,
+  });
+}
+
 function onDown(ev) {
-  if (!mediaRef.value) return;
-  start = { ...point(ev), t: performance.now() };
+  if (!props.interactive || !mediaRef.value) return;
+  const p = point(ev);
+  start = { ...p, t: performance.now() };
   mediaRef.value.setPointerCapture?.(ev.pointerId);
+  if (props.continuousTouch) {
+    streamingTouch = true;
+    lastMoveAt = performance.now();
+    sendContinuousTouch("down", p);
+  }
+}
+
+function onMove(ev) {
+  if (!props.interactive || !streamingTouch || !mediaRef.value) return;
+  const now = performance.now();
+  if (now - lastMoveAt < MOVE_THROTTLE_MS) return;
+  lastMoveAt = now;
+  sendContinuousTouch("move", point(ev));
 }
 
 function onUp(ev) {
-  if (!start || !mediaRef.value) return;
+  if (!props.interactive || !start || !mediaRef.value) return;
   const p = point(ev);
+  if (streamingTouch) {
+    streamingTouch = false;
+    start = null;
+    sendContinuousTouch("up", p);
+    return;
+  }
   const dist = Math.hypot(p.x - start.x, p.y - start.y);
   const dt = performance.now() - start.t;
   if (dist <= TAP_MAX_DIST && dt <= TAP_MAX_MS) {
@@ -113,12 +152,17 @@ function onUp(ev) {
   start = null;
 }
 
-function onCancel() {
+function onCancel(ev) {
+  if (streamingTouch && mediaRef.value) {
+    streamingTouch = false;
+    sendContinuousTouch("up", point(ev));
+  }
   start = null;
 }
 
 function onDblClick(ev) {
-  if (!mediaRef.value) return;
+  // Continuous HID touch already delivered both taps natively.
+  if (!props.interactive || props.continuousTouch || !mediaRef.value) return;
   const p = point(ev);
   const msg = { type: "doubletap", x: Math.round(p.x), y: Math.round(p.y), display_width: p.w, display_height: p.h };
   if (!(props.rtcControl && props.rtcControl(msg))) doubleTap(msg.x, msg.y, p.w, p.h);

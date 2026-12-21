@@ -1,5 +1,31 @@
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+
+function readEnvFlag(name) {
+  if (process.env[name] !== undefined) return process.env[name];
+  try {
+    const envPath = path.resolve(__dirname, "../.env");
+    if (!fs.existsSync(envPath)) return "";
+    const line = fs
+      .readFileSync(envPath, "utf-8")
+      .split(/\r?\n/)
+      .find((l) => l.trim().startsWith(`${name}=`));
+    return line ? line.split("=").slice(1).join("=").trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+const httpsOn = ["1", "true", "yes"].includes(readEnvFlag("HTTPS_ENABLED").toLowerCase());
+const certFile = path.resolve(__dirname, "..", readEnvFlag("HTTPS_CERT_FILE") || "certs/server.crt");
+const keyFile = path.resolve(__dirname, "..", readEnvFlag("HTTPS_KEY_FILE") || "certs/server.key");
+const httpsConfig =
+  httpsOn && fs.existsSync(certFile) && fs.existsSync(keyFile)
+    ? { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }
+    : undefined;
+const backendOrigin = `${httpsOn ? "https" : "http"}://127.0.0.1:${readEnvFlag("PORT") || "5001"}`;
 
 // Dev server proxies API + Socket.IO to the Flask backend on :5001, so the
 // frontend code can use same-origin relative paths in both dev and prod
@@ -11,12 +37,14 @@ export default defineConfig({
   plugins: [vue({ template: { compilerOptions: { comments: false } } })],
   server: {
     port: 5173,
+    https: httpsConfig,
     proxy: {
-      "/api": { target: "http://127.0.0.1:5001", changeOrigin: true },
+      "/api": { target: backendOrigin, changeOrigin: true, secure: false },
       "/socket.io": {
-        target: "http://127.0.0.1:5001",
+        target: backendOrigin,
         ws: true,
         changeOrigin: true,
+        secure: false,
         configure(proxy) {
           // Vite logs every proxy-socket error in red. A client disconnect
           // (refresh, login reconnect) aborts the upstream write; that is the

@@ -107,6 +107,7 @@ def _boot_contract_backend() -> subprocess.Popen:
     if get_port_owners(CONTRACT_PORT):
         reset_port(CONTRACT_PORT)  # reclaim a stale backend from a crashed prior run
     env = os.environ.copy()
+    env["HTTPS_ENABLED"] = "0"
     env.update(
         PORT=str(CONTRACT_PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
         IOS_GOIOS_TUNNEL_INFO_PORT=str(CONTRACT_TUNNEL),

@@ -70,3 +70,39 @@ def disconnect(udid: str):
 @api
 def wda_status(udid: str):
     return {"udid": udid, "wda_running": _svc.check_wda(udid)}
+
+
+@bp.post("/<udid>/wifi/prepare")
+@api
+def wifi_prepare(udid: str):
+    from ios.wifi_pairing import prepare_wifi
+
+    return prepare_wifi(udid)
+
+
+@bp.post("/<udid>/wifi/disable")
+@api
+def wifi_disable(udid: str):
+    from ios.wifi_pairing import disable_wifi
+    from services import event_bus as events
+    from services.runtime_state import state
+
+    dev = state.get_device(udid)
+    if dev is not None and dev.connection_type == "wifi" and dev.connected:
+        _svc.disconnect_device(udid)
+    res = disable_wifi(udid)
+    devices = _svc.list_devices(rescan=True)
+    events.emit("devices:changed", {"devices": devices})
+    return res
+
+
+@bp.get("/wifi/discover")
+@api
+def wifi_discover():
+    from ios.wifi_pairing import discover_wifi_devices
+    from services import event_bus as events
+
+    wifi_devs = discover_wifi_devices()
+    devices = _svc.list_devices(rescan=True)
+    events.emit("devices:changed", {"devices": devices})
+    return {"wifi_devices": wifi_devs, "devices": devices}

@@ -23,6 +23,7 @@ os.environ.setdefault("OPEN_BROWSER", "0")
 os.environ.setdefault("IOS_GOIOS_TUNNEL_INFO_PORT", "28299")  # not the default 28100
 os.environ.setdefault("IOS_LOCAL_PORT_START", "18500")
 os.environ.setdefault("IOS_DEVICE_IDLE_TIMEOUT", "0")          # no auto-release during manual testing
+os.environ.setdefault("HTTPS_ENABLED", "0")                    # preview MCP / contract talk HTTP on 5099
 
 # Make the project root importable regardless of the launcher's cwd.
 ROOT = Path(__file__).resolve().parent.parent

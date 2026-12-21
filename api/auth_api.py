@@ -6,6 +6,8 @@ Roles: super_admin > admin > user.
 
 from __future__ import annotations
 
+import os
+
 from flask import Blueprint, request, session
 
 from api import api
@@ -24,7 +26,11 @@ _log = get_logger(__name__)
 
 
 def _client_ip() -> str:
-    return request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+    if os.environ.get("TRUST_PROXY_HEADERS", "0") == "1":
+        xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        if xff:
+            return xff
+    return request.remote_addr or "?"
 
 
 def _body() -> dict:

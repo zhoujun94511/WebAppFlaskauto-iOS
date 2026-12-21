@@ -10,6 +10,7 @@ gate entirely (the HTTP API enforces it, so this realtime path must too).
 from __future__ import annotations
 
 from services.ios_control_service import IOSControlService
+from services.runtime_state import state
 from utils.app_errors import AppError, ErrorCode
 
 _svc = IOSControlService()
@@ -28,6 +29,22 @@ def register(socketio) -> None:
     def _input(data):
         _run(socketio, "control:input", data, lambda: _svc.input_text(data["udid"], data))
 
+    @socketio.on("control:touch")
+    def _touch(data):
+        udid = (data or {}).get("udid", "")
+        try:
+            _gate(data)
+            if udid:
+                state.touch(udid)
+            _svc.touch_event(data["udid"], data)
+        except AppError as exc:
+            socketio.emit("control:error", {**exc.to_dict(), "udid": udid})
+        except (KeyError, TypeError, ValueError) as exc:
+            socketio.emit(
+                "control:error",
+                {"success": False, "code": "INTERNAL_ERROR", "message": str(exc), "udid": udid},
+            )
+
 
 def _gate(data) -> None:
     """Raise AppError unless the socket's user may control ``data['udid']``."""
@@ -42,14 +59,17 @@ def _gate(data) -> None:
 
 
 def _run(socketio, event, data, fn):
+    udid = (data or {}).get("udid", "")
     try:
         _gate(data)
+        if udid:
+            state.touch(udid)
         result = fn()
         socketio.emit(f"{event}:ok", {"success": True, "data": result})
     except AppError as exc:
-        socketio.emit("stream:error", exc.to_dict())
+        socketio.emit("control:error", {**exc.to_dict(), "udid": udid})
     except (KeyError, TypeError, ValueError) as exc:
         socketio.emit(
-            "stream:error",
-            {"success": False, "code": "INTERNAL_ERROR", "message": str(exc)},
+            "control:error",
+            {"success": False, "code": "INTERNAL_ERROR", "message": str(exc), "udid": udid},
         )

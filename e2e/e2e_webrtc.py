@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import cast
 
@@ -22,7 +23,7 @@ import socketio
 from aiortc import RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import MediaStreamError
 
-from e2e_common import admin_session
+from e2e_common import admin_session, disconnect_connected, isolated_backend_env
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT, TUNNEL_PORT = 5096, 28296
@@ -49,10 +50,11 @@ def _negotiated_video_codec(sdp: str) -> str:
 
 
 def start_backend() -> subprocess.Popen:
-    env = os.environ.copy()
-    env.update(PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
-               IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18200",
-               IOS_ENABLE_WEBRTC="1")
+    env = isolated_backend_env(
+        PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
+        IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18200",
+        IOS_ENABLE_WEBRTC="1",
+    )
     print(f"[boot] backend on :{PORT} (WebRTC on)…", flush=True)
     p = subprocess.Popen([sys.executable, "app.py"], cwd=str(ROOT), env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -88,9 +90,12 @@ async def negotiate() -> int:
     udid = None
     for d in devs:
         r = _session().post(f"{BASE}/api/devices/{d['udid']}/connect", timeout=120).json()
-        if (r.get("data") or {}).get("device", {}).get("wda_running"):
+        device = (r.get("data") or {}).get("device") or {}
+        if device.get("wda_running"):
             udid = d["udid"]; break
-        print(f"  skip {d['udid'][:12]} (WDA not up)", flush=True)
+        print(f"  skip {d['udid'][:12]} (WDA not up; backend={device.get('control_backend')})", flush=True)
+        with suppress(Exception):
+            _session().post(f"{BASE}/api/devices/{d['udid']}/disconnect", timeout=30)
     if not udid:
         print("  SKIP: no device with a working WDA", flush=True); return -1
     print(f"  using {udid[:12]}", flush=True)
@@ -161,6 +166,9 @@ def main() -> int:
     try:
         n = asyncio.run(negotiate())
     finally:
+        with suppress(Exception):
+            if S is not None:
+                disconnect_connected(_session(), BASE)
         teardown(p)
     if n < 0:
         print("RESULT: SKIP (no device)"); return 0

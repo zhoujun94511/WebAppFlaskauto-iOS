@@ -65,6 +65,7 @@ export function useDevices() {
     if (d) {
       d.connected = false;
       d.wda_running = false;
+      d.control_backend = "";
       d.streaming = false;
     }
   }

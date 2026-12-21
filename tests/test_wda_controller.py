@@ -129,3 +129,22 @@ def test_unreachable_maps_to_not_running():
     with pytest.raises(AppError) as ei:
         c.status()
     assert ei.value.code == ErrorCode.WDA_NOT_RUNNING
+
+
+def test_home_calls_press_button_and_homescreen():
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append((req.method, req.url.path))
+        if req.url.path == "/session":
+            return httpx.Response(200, json={"sessionId": "s1"})
+        return httpx.Response(200, json={"value": None})
+
+    c = WDAController("http://127.0.0.1:8100")
+    c._client = httpx.Client(base_url="http://127.0.0.1:8100", transport=httpx.MockTransport(handler))
+    c.home()
+    paths = [p for _, p in calls]
+    assert "/session/s1/wda/pressButton" in paths
+    assert "/wda/homescreen" in paths
+    assert paths.index("/session/s1/wda/pressButton") < paths.index("/wda/homescreen")
+

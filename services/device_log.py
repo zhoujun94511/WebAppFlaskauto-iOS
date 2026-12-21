@@ -49,6 +49,15 @@ def stop_for_device(udid: str) -> None:
         _terminate(proc)
 
 
+def stop_all() -> None:
+    """Terminate all active device syslog subprocesses (called on server shutdown)."""
+    with _lock:
+        procs = [p for lst in _active.values() for p in lst]
+        _active.clear()
+    for proc in procs:
+        _terminate(proc)
+
+
 def sse_stream(udid: str):
     """Generator yielding SSE frames of the device's live syslog."""
     from services import get_adapter
@@ -64,7 +73,8 @@ def sse_stream(udid: str):
     _log.info("device syslog SSE started: %s", udid[:12])
     try:
         yield "retry: 10000\n: connected\n\n"  # open the stream; cap auto-retry
-        assert proc.stdout is not None
+        if proc.stdout is None:
+            return
         for line in proc.stdout:
             line = line.rstrip("\r\n")
             if line:

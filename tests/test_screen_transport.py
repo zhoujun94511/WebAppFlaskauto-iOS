@@ -6,9 +6,17 @@ from ios.device_models import IOSDevice
 from ios.screen_transport.base import BaseScreenTransport, EncodedPacket
 from services.encoded_stream import EncodedStreamSession
 from services.ios_file_service import media_afc_path
-from ios.ios_adapter import IOSAdapter
+from ios.ios_adapter import DEVELOPER_MODE_OFF_MESSAGE, IOSAdapter
 from ios.screen_transport.framing import frame_access_unit
-from ios.screen_transport.hevc_rsd import HevcRsdTransport, build_rtcp_pli, build_rtcp_rr
+from ios.screen_transport.hevc_rsd import (
+    IN_CALL_ERROR_MESSAGE,
+    HevcRsdTransport,
+    SsrcPicker,
+    build_rtcp_pli,
+    build_rtcp_rr,
+    extend_seq,
+    format_coredevice_error,
+)
 from ios.screen_transport.policy import hevc_supported_ios, resolve_screen_provider
 from services.ios_stream_service import IOSStreamService
 from services.runtime_state import state
@@ -210,3 +218,52 @@ def test_full_hevc_queue_drop_asks_for_a_keyframe():
         if item.keyframe:
             found = item
     assert found is not None and found.reset is True and found.data[4] == 2
+
+
+def test_extend_seq_handles_wraparound_and_late_packets():
+    assert extend_seq(0, 5) == 5
+    assert extend_seq(5, 6) == 6
+    assert extend_seq(6, 4) == 6
+    assert extend_seq(65535, 2) == 65536 + 2
+    assert extend_seq(65536 + 2, 3) == 65536 + 3
+
+
+def test_ssrc_picker_ignores_stray_packets_and_switches_on_real_stream():
+    picker = SsrcPicker()
+    assert picker.push(7, (100, b"a", False)) is None
+    assert picker.push(50, (12, b"stray", False)) is None
+    picked = picker.push(7, (101, b"b", True))
+    assert picked is not None
+    fresh, batch = picked
+    assert fresh is True
+    assert [p[0] for p in batch] == [100, 101]
+    assert picker.push(7, (102, b"c", False)) == (False, [(102, b"c", False)])
+
+    for i in range(25):
+        assert picker.push(60 + i, (12, b"stray", False)) is None
+    assert len(picker._held) <= 9
+
+    for seq in range(29):
+        assert picker.push(9, (seq, b"new", False)) is None
+    switched = picker.push(9, (29, b"new", True))
+    assert switched is not None
+    fresh2, batch2 = switched
+    assert fresh2 is True and len(batch2) == 30 and picker.main == 9
+
+
+def test_format_coredevice_error_maps_9022_and_truncates():
+    assert format_coredevice_error(RuntimeError("CoreDevice error code 9022")) == IN_CALL_ERROR_MESSAGE
+    assert (
+        format_coredevice_error(RuntimeError("A phone or VoIP call is currently in progress"))
+        == IN_CALL_ERROR_MESSAGE
+    )
+    long_msg = format_coredevice_error(RuntimeError("x" * 500))
+    assert len(long_msg) == 243 and long_msg.endswith("...")
+
+
+def test_mount_ddi_fast_fails_when_developer_mode_off(monkeypatch):
+    monkeypatch.setattr("ios.ios_adapter.check_and_reveal_developer_mode", lambda _u: False)
+    adapter = IOSAdapter({})
+    ok, msg = adapter._mount_ddi("udid-devmode-off")
+    assert ok is False
+    assert msg == DEVELOPER_MODE_OFF_MESSAGE

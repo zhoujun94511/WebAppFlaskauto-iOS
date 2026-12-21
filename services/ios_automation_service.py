@@ -15,7 +15,19 @@ from utils.app_errors import AppError, ErrorCode
 class IOSAutomationService:
     @staticmethod
     def _ctrl(udid: str):
-        return get_adapter().controller(udid)
+        adapter = get_adapter()
+        if not getattr(adapter, "automation_enabled", True):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED,
+                "UI 自动化功能默认已关闭（可在 .env 中设置 IOS_ENABLE_AUTOMATION=1 开启）",
+            )
+        ctrl = adapter.controller(udid)
+        if not hasattr(ctrl, "find_element"):
+            raise AppError(
+                ErrorCode.FEATURE_DISABLED,
+                "当前设备处于免 WDA 的 CoreDevice 模式，不支持 UI 自动化定位（需开启 WDA 模式）",
+            )
+        return ctrl
 
     @classmethod
     def _locate(cls, udid: str, body: dict) -> tuple:

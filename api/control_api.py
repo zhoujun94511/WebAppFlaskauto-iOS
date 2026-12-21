@@ -134,3 +134,27 @@ def terminate(udid: str):
     body = _body()
     require(body, "bundle_id")
     return _svc.terminate_app(udid, str(body["bundle_id"]))
+
+
+@bp.post("/<udid>/stealth-dim")
+@api
+def stealth_dim(udid: str):
+    state.touch(udid)
+    body = _body()
+    enable = body.get("enable")
+    return _svc.stealth_dim(udid, enable=None if enable is None else bool(enable))
+
+
+@bp.post("/<udid>/pinch")
+@api
+def pinch(udid: str):
+    state.touch(udid)
+    return _svc.pinch(udid, _body())
+
+
+@bp.post("/<udid>/wake-unlock")
+@api
+def wake_unlock(udid: str):
+    state.touch(udid)
+    body = _body()
+    return _svc.wake_unlock(udid, passcode=str(body.get("passcode") or ""))

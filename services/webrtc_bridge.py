@@ -382,7 +382,11 @@ class WebRTCBridge:
     def _run(self, coro, timeout: float = 30.0):
         loop = self._ensure_loop()
         fut = asyncio.run_coroutine_threadsafe(coro, loop)
-        return fut.result(timeout=timeout)
+        try:
+            return fut.result(timeout=timeout)
+        except TimeoutError:
+            fut.cancel()
+            raise
 
     # ── public API (called from Socket.IO threading handlers) ────────
     def handle_offer(self, sid: str, udid: str, provider_factory,

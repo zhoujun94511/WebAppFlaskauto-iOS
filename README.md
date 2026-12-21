@@ -4,7 +4,7 @@
 
 <img src="frontend/public/logo.svg" width="96" alt="WebAppFlaskauto-iOS logo" />
 
-**基于WebDriverAgent的Web端iOS投屏/控制/运维平台**
+**双引擎 Web 端 iOS 真机投屏 / 控制 / 运维平台（iOS 27+ 默认免 WDA，低版本自动回退 WDA）**
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
 [![Flask](https://img.shields.io/badge/Flask-3.x-green.svg)](https://flask.palletsprojects.com)
@@ -23,9 +23,12 @@
 
 ## 项目简介
 
-WebAppFlaskauto-iOS 是一个**纯浏览器**的 iOS 真机远程镜像与控制平台。无需安装任何客户端，打开网页即可:发现已连接的 iPhone、实时镜像屏幕、远程触控/滑动/输入、截图、管理应用、浏览/预览/传输文件、查看实时系统日志、运行 UI 自动化定位。
+WebAppFlaskauto-iOS 是一个**纯浏览器**的 iOS 真机远程镜像与控制平台。无需安装任何客户端，打开网页即可：发现已连接的 iPhone/iPad、实时镜像屏幕与伴音、远程触控/滑动/输入/双向剪贴板、截图、管理应用、浏览/预览/传输文件、查看实时系统日志，以及按需开启 UI 自动化定位。
 
-底层通过 **WebDriverAgent(WDA)** 驱动设备。画面有三条路:**iOS 27+ 单设备原生 HEVC**(pymobiledevice3 的 CoreDevice 屏幕流,浏览器 WebCodecs 解码)、**WDA MJPEG**(可选 WebRTC 重编码)、**截图轮询**(兜底)。设备发现与 lockdown 信息走纯 Python 的 **pymobiledevice3**;iOS 17+ 的免管理员隧道与拉起 WDA 由内置 **go-ios** 负责。
+底层采用 **双引擎自动适配（`IOS_CONTROL_MODE=auto`）**：
+- **iOS 27+（默认免 WDA）**：通过纯 Python `pymobiledevice3` 建立用户态 CoreDevice RSD 共享隧道，直连原生 **HEVC 硬件投屏（浏览器 WebCodecs 解码）+ 48kHz 伴音 + CoreDevice HID 触控/按键/输入/潜行息屏**，无需编译签名安装 WebDriverAgent；
+- **iOS 27 以下（自动回退 WDA）**：通过内置 **go-ios** 免管理员隧道拉起 **WebDriverAgent (WDA)**，画面走 **WDA MJPEG**（可选 WebRTC 重编码）与截图轮询兜底；
+- **设备发现、应用管理与文件传输**：统一走纯 Python `pymobiledevice3`（usbmux / InstallationProxy / AFC / HouseArrest）。
 
 在镜像能力之上,平台内置完整的**账号体系**与**设备占用(预约)机制**,可作为团队共享的 iOS 真机运维台:谁在用哪台设备一目了然,管理员可强制释放、管理用户。
 
@@ -69,7 +72,7 @@ iOS 真机的远程测试、运维、演示是高频需求,但相比 Android 门
 
 ### 2. iOS 17+ 隧道需要管理员
 **痛点**:iOS 17+ 的 RSD 隧道在 Windows 上通常要管理员权限。
-**方案**:内置 **go-ios** 二进制只负责 pymobiledevice3 免管理员做不了的那一件事——**用户态 RSD 隧道 + `ios runwda` 拉起 WDA**(默认 `IOS_USE_GOIOS=1`)。go-ios 可选,缺失时回退到 pymobiledevice3 的 xcuitest 启动器。
+**方案**:内置 **go-ios** 二进制只负责 pymobiledevice3 免管理员做不了的那一件事——**用户态 RSD 隧道 + `ios runwda` 拉起 WDA**(默认 `IOS_USE_GOIOS=1`)。go-ios 可选,缺失时回退到 pymobiledevice3 的 xcuitest 启动器。内置版本固定为 **v1.0.207**,暂不升到 v1.3.2,原因见 [go-ios 版本审计](docs/go-ios-version-audit.md)。
 
 ### 3. 多人争抢同一台设备
 **痛点**:真机稀缺,多人同时连接互相干扰,无法排他。
@@ -112,7 +115,7 @@ SQLite (账号 / 会话 / 设备占用)
 
 - **pymobiledevice3(纯 Python,主引擎)**:做一切不需要隧道的事——设备发现、usbmux 端口转发到 WDA(8100 控制 / 9100 MJPEG)、所有 WDA HTTP。
 - **go-ios(可选,补位)**:只负责 pymobiledevice3 在 Windows/iOS 17+ 免管理员做不到的——**用户态隧道 + 拉起 WDA**。它是*互补*而非替换:缺失即回退 pymobiledevice3。(go-ios ≠ tidevice;本项目不使用 tidevice。)
-- **HEVC 另开一条隧道**:原生画面走 pymobiledevice3 自己的 Userspace RSD,与 go-ios 拉起 WDA 的隧道分开,usbmux 上的控制端口继续可用。
+- **CoreDevice 共享隧道（iOS 27+ 默认免 WDA）**：单设备建立一条 `pymobiledevice3` Userspace RSD 共享会话，HEVC 原生画面、48kHz 伴音、CoreDevice HID 触控/键盘/按键、剪贴板、应用启停与截图复用同一条隧道；仅在开启 `IOS_ENABLE_AUTOMATION=1` 或 iOS 27 以下版本时启用 WDA。
 
 ### 画面链路
 
@@ -127,7 +130,7 @@ iPhone
   ↓  浏览器 WebCodecs 解码到 canvas
 ```
 
-触控、滑动、输入仍由 WDA HTTP 完成。多设备网格保持 JPEG。开流失败或中途中断时,单设备回到 WDA MJPEG,再不行则截图。`IOS_SCREEN_PROVIDER` 默认是 `mjpeg`;只有单设备界面会请求 `auto`。HEVC 开着时这是一次独占的远程控制媒体会话,相机和麦克风会被系统占住。
+iOS 27+ 默认免 WDA 模式下，触控、连续拖拽（`control:touch`）、按键、剪贴板与伴音全部通过同一条 CoreDevice RSD 共享会话完成；多设备网格在 CoreDevice 模式下走轻量截图只读预览（点击卡片进入单设备开启 HEVC + HID 操控），在 WDA 模式下保持 MJPEG/WebRTC。HEVC 中途中断时自动尝试重连 HEVC，不可恢复时 CoreDevice 回退截图、WDA 回退 MJPEG。HEVC 开着时这是一次独占的远程控制媒体会话，相机和麦克风会被系统占住。
 
 低于 iOS 27,以及关闭这条原生流时,画面是 **WDA MJPEG** + **截图轮询**。可选 **WebRTC**(`IOS_ENABLE_WEBRTC=1`):`JpegVideoTrack` 把 MJPEG 字节解码后用 aiortc(H264 优先,VP8 兜底)在宿主侧重编码;浏览器侧 `control` DataChannel 复用同一条 PeerConnection 传输触控。`IOS_WEBRTC_MAX_BITRATE`(默认 6 Mbps)是**宿主侧 libx264 软编**,CPU 随分辨率 × 设备数增长,多设备网格会自动降分辨率。
 
@@ -163,7 +166,7 @@ WebAppFlaskauto-iOS/
 │   ├── reservations_api.py     #   设备占用 REST
 │   ├── devices_api.py          #   设备列表/连接/断开/WDA 状态
 │   ├── control_api.py          #   tap/swipe/input/截图/启动/结束/弹窗/剪贴板
-│   ├── stream_api.py           #   画面流启停/质量/分辨率
+│   ├── streams_api.py          #   画面流启停/质量/分辨率
 │   ├── files_api.py            #   文件树/下载(pull)/上传(push)/内联预览
 │   ├── apps_api.py             #   应用列举/安装/卸载
 │   ├── automation_api.py       #   WDA 选择器 find/tap/type、前台应用、页面源码
@@ -175,27 +178,37 @@ WebAppFlaskauto-iOS/
 │   ├── rate_limit.py           #   ★可复用:登录失败限流(防暴破)
 │   ├── reservation_service.py  #   设备占用:claim/release/sweep/assert_owner
 │   ├── device_info.py          #   lockdown 信息聚合(in-process 单连接)
-│   ├── ios_file_service.py     #   go-ios fsync:tree/pull/push
-│   ├── ios_app_service.py      #   go-ios:应用列举/安装/卸载
-│   ├── stream_bridge.py        #   MJPEG 画面帧 → Socket.IO
-│   ├── encoded_stream.py       #   HEVC 访问单元 → Socket.IO
-│   ├── webrtc_bridge.py        #   aiortc 管线(仅 MJPEG 路径)
+│   ├── ios_file_service.py     #   纯 pymobiledevice3 AFC / HouseArrest 文件传输
+│   ├── ios_app_service.py      #   纯 pymobiledevice3 InstallationProxy 应用管理
+│   ├── stream_bridge.py        #   MJPEG / 截图画面帧 → Socket.IO
+│   ├── encoded_stream.py       #   HEVC 访问单元 + 48kHz 伴音 → Socket.IO
+│   ├── webrtc_bridge.py        #   aiortc 管线(仅 WDA MJPEG 路径)
 │   └── ...
 ├── ios/                        # iOS 平台适配
-│   ├── ios_adapter.py          #   统一门面(发现/连接/控制/流)
-│   ├── go_ios.py               #   go-ios 封装(隧道/runwda/fsync/apps/无障碍)
+│   ├── ios_adapter.py          #   统一门面(发现/双引擎连接/控制/流)
+│   ├── core_device_session.py  #   iOS 27+ 单设备共享 CoreDevice RSD 会话
+│   ├── core_device_controller.py # 免 WDA HID 触控/连续拖拽/按键/剪贴板/潜行息屏
+│   ├── wifi_pairing.py         #   USB 一键开启 Wi-Fi 连接 + 无线设备发现
+│   ├── go_ios.py               #   go-ios 封装(iOS < 27 隧道/runwda/无障碍/syslog)
 │   ├── tunnel_manager.py       #   用户态 RSD 隧道生命周期
 │   ├── port_forward.py         #   usbmux 端口转发
 │   ├── screen_provider/        #   wda_mjpeg / wda_screenshot
-│   └── screen_transport/       #   HEVC:hevc_rsd.py + policy.py(门槛 iOS 27)
-├── frontend/                   # Vue 3 + Vite 前端(dist/ 由 Flask 托管)
+│   └── screen_transport/       #   HEVC + AAC-ELD 伴音:hevc_rsd.py + policy.py(门槛 iOS 27)
+├── frontend/                   # Vue 3 + Vite + Naive UI 前端(dist/ 由 Flask 托管)
 │   └── src/
-│       ├── components/         #   LoginView / NavRail / DeviceCard / DeviceStage /
-│       │                       #   DeviceMatrix / DeviceStrip / ControlPanel /
-│       │                       #   AutomationPanel / AppsPanel / FilesPanel / LogPanel ...
-│       ├── composables/        #   useAuth / useDevices / useHevcStream / useWebRTC / useStream /
-│       │                       #   useControl / useValidators / useApiError / useUiI18n ...
+│       ├── views/              #   DeviceDetailView / SettingsView
+│       ├── theme/              #   naiveTheme.js (明/暗主题配置)
+│       ├── components/         #   LoginView / DeviceSidebar / DeviceStage /
+│       │                       #   DeviceMatrix / ControlPanel / AppsPanel /
+│       │                       #   FilesPanel / LogPanel / DeviceInfoCard ...
+│       ├── composables/        #   useAuth / useDevices / useHevcStream / useAudioStream /
+│       │                       #   useWebRTC / useStream / useControl / useApiError ...
 │       └── locales/            #   en / zh-CN / zh-TW 三语
+├── utils/
+│   ├── app_errors.py           #   统一错误码与异常分类
+│   └── tls_cert.py             #   局域网私有自签 HTTPS 证书工具
+├── certs/                      # 通用自签开发证书(server.crt/key; local.* 已忽略)
+├── docs/                       # 架构与依赖审计文档(如 go-ios-version-audit.md)
 ├── scripts/
 │   ├── init_db.py              #   数据库工具:init / status / clear / reset / backup
 │   └── run_checks.py           #   一键全量检查(构建 + 单测 + e2e + 契约)
@@ -210,9 +223,9 @@ WebAppFlaskauto-iOS/
 ## 功能特性
 
 ### 远程镜像与控制
-- 实时投屏:**iOS 27+ 单设备原生 HEVC**(浏览器 WebCodecs);更低版本与多设备网格用 WDA **MJPEG** / **截图**;MJPEG 可选 **WebRTC**(H264/VP8,码率可调)
-- 单设备舞台视图 / 多设备实时网格视图(网格保持 JPEG,并自动降分辨率)
-- 触控、滑动、文本输入、Home/锁屏/音量、方向 D-pad(WDA swipe 合成)、截图
+- 实时投屏：**iOS 27+ 单设备原生 HEVC + 48kHz 伴音**（浏览器 WebCodecs + WebAudio，免 WDA）；CoreDevice 网格走轻量截图预览；iOS 27 以下走 WDA **MJPEG** / **截图** / 可选 **WebRTC**（H264/VP8，码率可调）
+- 单设备舞台视图 / 多设备网格视图（CoreDevice 网格走轻量截图只读预览，WDA 网格走 MJPEG/WebRTC 并自动降分辨率）
+- 触控、60Hz 连续拖拽（CoreDevice `control:touch`）、滑动、文本输入、双向剪贴板、Home/锁屏/解锁/音量/潜行息屏、方向 D-pad（自动路由 CoreDevice HID 或 WDA 滑动）、截图
 - **无障碍快捷开关**:辅助触控 / 旁白(VoiceOver)/ 缩放(经 go-ios)
 
 ### 设备运维
@@ -243,16 +256,22 @@ WebAppFlaskauto-iOS/
 - **SQLite**(账号 / 会话 / 设备占用,单文件)
 
 ### 前端技术栈
-- **Vue 3** + **Vite** SPA;**socket.io-client**
-- 组件化 + composables;i18n / 主题自管理
+- **Vue 3** + **Vite** + **Naive UI** + **Lucide Icons** SPA；**socket.io-client**
+- 组件化 + composables；三语 i18n（简/繁/英）与明暗主题自管理
 
 ## 快速开始
 
-### 环境要求
-- Python 3.10+
-- Node.js 18+(构建/开发前端)
-- 一台 **已越过准备步骤的 iPhone**(信任本机 + 开发者模式 + 已安装签名版 WDA,见下)
-- Windows 额外需要 `wintun.dll`(iOS 17+ 隧道,见 [Windows wintun.dll 配置](#windows-wintundll-配置))与 **Apple Devices / iTunes**(提供 usbmux 所需服务)
+### 环境与 Windows 运行时依赖
+
+| 平台 / 项目 | 要求 | 说明 |
+|---|---|---|
+| **Python** | 3.10+（推荐 3.12） | 运行后端（`pymobiledevice3`、`Flask`、`aiortc`、`PyAV` 等均通过 `pip install -r requirements.txt` 安装） |
+| **Node.js** | 18+ | 仅构建/开发前端 SPA 时需要 |
+| **浏览器** | Chrome / Edge 110+ | iOS 27+ 原生 HEVC 硬解与 48kHz 伴音依赖 WebCodecs + WebAudio；局域网 IP 访问需开 HTTPS（见下） |
+| **Windows 必装：Apple 驱动** | **Apple Devices**（Microsoft Store）或 **iTunes** | 提供 `Apple Mobile Device Service`（usbmux），**未安装则无法识别任何 USB iPhone** |
+| **Windows 按需：`wintun.dll`** | 仅 **iOS 17–26（WDA 隧道）** 需要 | 见 [Windows wintun.dll 配置](#windows-wintundll-配置)；**iOS 27+ 默认免 WDA 的 CoreDevice 纯用户态隧道无需 `wintun.dll` 也不需管理员权限** |
+| **网络（首次连接）** | 可访问公网（仅首次） | 首次连 iOS 17+/27+ 时自动拉取并缓存 DDI（Developer Disk Image）到 `~/.pymobiledevice3/` |
+| **Wi-Fi 无线连接（可选）** | 同二层子网 + 允许 mDNS | 免 Bonjour 服务；需手机与电脑处于**同一二层网段**且 AP 未开启客户端/组播隔离（UDP 5353 不跨 VLAN） |
 
 ### 安装
 
@@ -270,15 +289,17 @@ cd frontend && npm install && npm run build && cd ..
 python scripts/init_db.py init
 ```
 
-### 真机准备(一次性)
+### 真机准备（一次性）
 
-1. **信任本机**:USB 连接 iPhone、解锁,点「信任此电脑」。
-2. **开发者模式**(iOS 16+):设置 → 隐私与安全性 → 开发者模式 → 开启(重启)。后端会上报 `developer_mode`。
-3. **WDA 签名与安装**:用 Xcode 或预签名 `.ipa` 安装 **WebDriverAgent**(本项目不替你签名)。详细的获取、签名与编译步骤见:[iOS 自动化测试之 WebDriverAgent 编译与构建](wdadoc/IOS自动化测试之WebDriverAgent编译与构建.md)。
-4. **配置 runner**:在 `.env` 设置 `IOS_WDA_BUNDLE_ID` 为实际安装的 runner,例如 `com.facebook.WebDriverAgentRunner.xxx.xctrunner`。
+1. **信任本机**：USB 连接 iPhone、解锁，点「信任此电脑」。
+2. **开发者模式**（iOS 16+）：设置 → 隐私与安全性 → 开发者模式 → 开启并重启（首次连接时后端会自动呼出该入口）。
+3. **iOS 27+ 用户到此即可直接使用**（默认免 WDA，无需 Xcode 签名）。
+4. **仅 iOS 27 以下（或需开启 UI 自动化 `IOS_ENABLE_AUTOMATION=1`）**：
+   - 用 Xcode 或预签名 `.ipa` 安装 **WebDriverAgent**（本项目不替你签名），详见 [iOS 自动化测试之 WebDriverAgent 编译与构建](wdadoc/IOS自动化测试之WebDriverAgent编译与构建.md)；
+   - 在 `.env` 设置 `IOS_WDA_BUNDLE_ID` 为实际安装的 runner（如 `com.facebook.WebDriverAgentRunner.xxx.xctrunner`）。
 
-> **WDA 自动拉起(默认推荐)**:`IOS_USE_GOIOS=1` 时,后端在 `connect` 时起免管理员用户态隧道并 `ios runwda` 拉起 WDA,自动转发设备 8100/9100 端口,无需手动 `xcodebuild`/`tunneld`。
-> **手动模式**:若想自己跑 WDA,设 `IOS_USE_GOIOS=0`,后端只转发你已起在 8100/9100 的 WDA。
+> **WDA 自动拉起（iOS < 27 默认推荐）**：`IOS_USE_GOIOS=1` 时，后端在 `connect` 时起免管理员用户态隧道并 `ios runwda` 拉起 WDA，自动转发设备 8100/9100 端口，无需手动 `xcodebuild`/`tunneld`。
+> **手动模式**：若想自己跑 WDA，设 `IOS_USE_GOIOS=0`，后端只转发你已起在 8100/9100 的 WDA。
 
 ### 启动
 
@@ -311,7 +332,7 @@ cd frontend && npm run dev   # http://127.0.0.1:5173
 
 ## Windows wintun.dll 配置
 
-仅 **Windows + iOS 17+** 需要(用户态隧道运行时加载 `wintun.dll`)。go-ios 会在其二进制同目录或 `C:\Windows\System32` 查找。
+仅 **Windows + iOS 17–26（走 go-ios WDA 隧道）** 时需要；**iOS 27+ 默认免 WDA 的 CoreDevice 模式不依赖 `wintun.dll`**。go-ios 会在其二进制同目录或 `C:\Windows\System32` 查找。
 
 1. 在 `resources/wintun/` 选择 CPU 架构子目录:`amd64`(64 位 Intel/AMD,多数 PC)/ `arm64` / `x86`。
 2. 确认是真实 DLL(~400 KB)而非占位文件;如不确定,从 <https://www.wintun.net/> 取官方 `bin\<arch>\wintun.dll` 替换。
@@ -334,6 +355,13 @@ copy resources\wintun\amd64\wintun.dll resources\executable\win\wintun.dll
 | `SECRET_KEY`              | 随机               | 会话 Cookie 签名密钥;**生产务必固定**,否则重启即失效全部会话 |
 | `HOST` / `PORT`           | `0.0.0.0`/`5001` | 后端绑定地址 / 端口                           |
 | `OPEN_BROWSER`            | `1`              | 是否自动开浏览器(`0` 关闭)                      |
+| `IOS_CONTROL_MODE`        | `auto`           | 控制引擎：`auto`（iOS 27+ 免 WDA，以下回退 WDA）/ `coredevice` / `wda` |
+| `IOS_ENABLE_AUTOMATION`   | `0`              | 是否启用 WDA UI 自动化面板（开启后 iOS 27+ 也会走 WDA 以便读取 XML 树） |
+| `IOS_ENABLE_AUDIO`        | `1`              | 是否在 iOS 27+ CoreDevice 模式下启用 48kHz 伴音流 |
+| `IOS_UNLOCK_PASSCODE`     | 空               | 可选：CoreDevice 快捷「唤醒并解锁」使用的 6 位锁屏密码 |
+| `HTTPS_ENABLED`           | `0`              | 设为 `1` 启用私有自签 HTTPS（局域网 IP 解锁 WebCodecs HEVC 与剪贴板必需） |
+| `HTTPS_CERT_FILE` / `HTTPS_KEY_FILE` | `certs/server.*` | 自定义证书/私钥路径（本机含局域网 IP 的 `certs/local.*` 已被 `.gitignore` 忽略） |
+| `TRUST_PROXY_HEADERS`     | `0`              | 仅部署在可信反向代理后时设 `1`，防登录限流 IP 伪造 |
 | `IOS_USE_GOIOS`           | `1`              | 用 go-ios 起免管理员隧道 + 拉 WDA(`0` 改手动模式)   |
 | `IOS_WDA_BUNDLE_ID`       | —                | 实际安装的 WDA runner bundle id            |
 | `IOS_SCREEN_PROVIDER`     | `mjpeg`          | 默认画面源。单设备界面请求 `auto`:iOS 27+ 用 HEVC,否则 MJPEG |
@@ -352,7 +380,7 @@ copy resources\wintun\amd64\wintun.dll resources\executable\win\wintun.dll
 |------------|---------------------------------------------------------------------|
 | **SQL 注入** | 全部参数化查询;动态拼接仅限代码固定列名,值仍参数化                                          |
 | **口令存储**   | Werkzeug 哈希 + 每用户独立随机 salt,从不明文存储                                   |
-| **会话**     | 服务端表存不透明令牌,Cookie 仅携带令牌;可被改密/管理员吊销;重启清空强制重登                         |
+| **会话**     | 服务端表存不透明令牌，24h 滑动过期，支持重启保留有效会话；改密/登出/管理员吊销立即失效 |
 | **登录闸门**   | `before_request` 统一拦截 `/api/`,仅放行登录/注册/鉴权检查                         |
 | **暴力破解**   | `rate_limit.py` 按 `ip+用户名` 失败计数,达阈值锁定一段时间(`detail.seconds` 回传前端本地化) |
 | **输入校验**   | `request_validators.py` 单一来源 + 前端 `useValidators` 镜像                |
@@ -399,8 +427,11 @@ copy resources\wintun\amd64\wintun.dll resources\executable\win\wintun.dll
 |----------|-------------------------------------------------------------|--------------------------|
 | GET      | `/api/health`、`/api/devices?rescan=1`、`/api/devices/<udid>` | 健康 / 列表 / 详情。`hevc_available` 只表示本机能导入 HEVC 库 |
 | GET      | `/api/devices/<udid>/info`                                  | lockdown 设备信息            |
-| POST     | `/api/devices/<udid>/connect` `/disconnect`                 | 连接 / 断开(起隧道+WDA)         |
-| POST     | `/api/devices/<udid>/tap` `/swipe` `/input` `/screenshot`   | 触控 / 输入 / 截图             |
+| POST     | `/api/devices/<udid>/connect` `/disconnect`                 | 连接 / 断开（iOS 27+ 走 CoreDevice，以下走隧道+WDA） |
+| POST     | `/api/devices/<udid>/wifi/{prepare,disable}`                | USB 开启 Wi-Fi 无线配对 / 关闭 Wi-Fi 并撤销本地凭证 |
+| GET      | `/api/devices/wifi/discover`                                | mDNS 扫描局域网已配对 Wi-Fi 设备并刷新列表 |
+| POST     | `/api/devices/<udid>/tap` `/swipe` `/input` `/screenshot`   | 触控 / 滑动 / 输入 / 截图             |
+| POST     | `/api/devices/<udid>/stealth-dim` `/wake-unlock`            | CoreDevice 潜行息屏 / 唤醒并解锁       |
 | POST     | `/api/devices/<udid>/launch` `/terminate`                   | 启动 / 结束应用                |
 | POST     | `/api/devices/<udid>/accessibility`                         | 无障碍开关(辅助触控/旁白/缩放)        |
 | GET/POST | `/api/devices/<udid>/stream/{start,stop,status,quality}`    | 画面流控制                    |
@@ -412,8 +443,8 @@ copy resources\wintun\amd64\wintun.dll resources\executable\win\wintun.dll
 > 文件下载 `pull` 默认 `attachment`;加 `?inline=1` 以正确 mimetype **内联**返回,供浏览器预览。
 
 ### Socket.IO 事件
-- **画面/控制**:`stream:start/stop/status`、`control:tap/swipe/input`(→ `stream:frame/started/stopped/error`)
-- **HEVC**(仅 iOS 27+ 单设备):`stream:hevc-config`(codec + base64 hvcC)、`stream:hevc`(访问单元)、`stream:keyframe`(请求关键帧)
+- **画面/控制**：`stream:start/stop/status`、`control:tap/swipe/input/touch`（控制错误走 `control:error`，不干扰视频流 `stream:error`）
+- **HEVC + 伴音**（iOS 27+ 单设备）：`stream:hevc-config`（codec + base64 hvcC）、`stream:hevc`（访问单元）、`stream:audio`（48kHz PCM）、`stream:keyframe`（请求关键帧）
 - **WebRTC 信令**(非 trickle):`webrtc:offer`(→ `webrtc:answer` / `webrtc:error`)、`webrtc:stop`
 - **设备/广播**:`devices:list/refresh`(→ `devices:changed`、`device:connected/disconnected`、`wda:status`)
 
@@ -448,18 +479,23 @@ python scripts/run_checks.py        # 一键:构建 SPA + 单测 + 自启真机 
 - **WDA_NOT_RUNNING** → WDA 已安装且在设备上运行、监听 8100?`IOS_WDA_BUNDLE_ID` 正确?
 - **IOS17_TUNNEL_FAILED** → iOS 17+ 隧道未起:Windows 检查 `wintun.dll`;或 `IOS_USE_GOIOS=0` 手动起隧道/WDA。
 - **黑屏 / 无画面** → 试 `screenshot` 源;MJPEG 需要 WDA 的 MJPEG server(9100)。
+- **局域网 IP 访问 iOS 27 无法开 HEVC（画面降级为截图 / 无法复制）** → Chrome/Edge 仅在安全上下文（`localhost` 或 `https://`）开放 WebCodecs（`VideoDecoder`）与剪贴板 API。局域网访问请开启内置私有 HTTPS 证书：
+  1. 在 `.env` 中设置 `HTTPS_ENABLED=1`（仓库默认内置的 `certs/server.crt` + `certs/server.key` 为通用开发证书，SAN 仅含 `localhost` / `127.0.0.1` / `::1`，**不含任何个人局域网 IP**）；
+  2. 如需把部署机本机局域网 IP 写入证书（方便导入系统受信任根证书），在部署机本地运行 `python -m utils.tls_cert --force`（可用 `HTTPS_CERT_HOSTS` 追加额外 IP/域名；切勿把含个人内网 IP 的重签证书误提交回公共仓库，重签通用证书请加 `--no-lan`）；
+  3. 重启服务后使用 **`https://<局域网IP>:5001`**（或开发模式 `https://<局域网IP>:5173`）访问，首次点击浏览器「高级 → 继续前往」或将 `certs/server.crt` 导入系统受信任根证书即可解锁 60fps 原生 HEVC 硬解与剪贴板同步。
 - **iOS 18 没有 HEVC / code 9021** → 手机返回 `Remote control requires iOS 27.0 or later on this device. (code 9021)`。隧道和 display 服务可以存在,开流仍被设备拒绝。iOS 27.0 以下自动用 MJPEG,见[为什么文档里的 iOS 17+ 在 18.6 上开不了 HEVC](#为什么文档里的-ios-17-在-186-上开不了-hevc)。
 - **HEVC 时相机打不开** → `startmediastream` 占住远程控制媒体会话,相机会被系统锁住;回到 MJPEG/截图后释放。
 - **重启后需重新登录** → 未固定 `SECRET_KEY`(随机密钥每次重启变化),属预期;固定即可缓解。
-- **Windows usbmux 无设备** → 安装 Apple Devices / iTunes(提供 Apple Mobile Device Service)。
+- **Windows usbmux 无设备** → 安装 **Apple Devices**（Microsoft Store）或 **iTunes**（提供 Apple Mobile Device Service）。
+- **Wi-Fi 扫描不到已配对设备** → 先确认已在 USB 下点过「开启 Wi-Fi」；再检查电脑与手机是否处于**同一二层子网**（有线网与无线 Wi-Fi 分属不同 VLAN/网段时，mDNS 组播 UDP 5353 不会跨路由转发），需将电脑无线网卡连到同一 Wi-Fi 且 AP 未开客户端隔离。不需要时可在「设备信息」页点「关闭 Wi-Fi」撤销配对。
 
 ## 致谢
 
-画面、隧道和控制都站在这些项目上:
+画面、隧道和控制都站在这些项目上：
 
-- [**go-ios**](https://github.com/danielpaulus/go-ios) — iOS 17+ 的用户态 RSD 隧道、`runwda` 拉起 WDA,以及应用与文件相关命令。
-- [**pymobiledevice3**](https://github.com/doronz88/pymobiledevice3) — 设备发现、usbmux、lockdown、开发者镜像挂载,以及 iOS 27+ 的 CoreDevice HEVC 屏幕流。
-- [**WebDriverAgent**](https://github.com/appium/WebDriverAgent) — 设备上的控制与 MJPEG 服务:触控、输入、截图和自动化都通过它完成。
+- [**pymobiledevice3**](https://github.com/doronz88/pymobiledevice3) — 设备发现、usbmux、lockdown、DDI 挂载、应用/文件管理，以及 iOS 27+ 的 CoreDevice 共享隧道（HEVC 投屏、48kHz 伴音、HID 触控/键盘/按键、原生截图与剪贴板）。
+- [**go-ios**](https://github.com/danielpaulus/go-ios) — iOS 27 以下的免管理员用户态 RSD 隧道、`runwda` 拉起 WDA 以及实时系统日志（syslog）。
+- [**WebDriverAgent**](https://github.com/appium/WebDriverAgent) — iOS 27 以下的控制与 MJPEG 画面服务，以及按需开启的 UI 自动化定位。
 
 ---
 

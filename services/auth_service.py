@@ -6,7 +6,10 @@ sessions are revocable (logout, password change, deactivate)."""
 from __future__ import annotations
 
 import functools
+import os
 import secrets
+import time
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -18,7 +21,9 @@ from utils.app_errors import AppError, ErrorCode
 from utils.logging_setup import get_logger
 
 _log = get_logger(__name__)
-SESSION_TTL_HOURS = 24
+SESSION_TTL_HOURS = max(1, int(os.environ.get("IOS_SESSION_TTL_HOURS", "24") or 24))
+_PRUNE_INTERVAL_S = 300.0
+_last_prune_ts = 0.0
 
 
 def _row_to_user(row) -> dict:
@@ -90,19 +95,37 @@ def revoke_user_sessions(user_id: int) -> None:
 
 
 def validate_token(token: str) -> Optional[dict]:
+    global _last_prune_ts
     if not token:
         return None
+    now = datetime.now()
+    mono = time.monotonic()
     conn = get_conn()
     try:
-        conn.execute("DELETE FROM user_sessions WHERE expires_at < ?", (datetime.now(),))
-        conn.commit()
+        if mono - _last_prune_ts >= _PRUNE_INTERVAL_S:
+            conn.execute("DELETE FROM user_sessions WHERE expires_at < ?", (now,))
+            conn.commit()
+            _last_prune_ts = mono
         row = conn.execute(
-            "SELECT u.id, u.username, u.email, u.role, u.is_active "
+            "SELECT u.id, u.username, u.email, u.role, u.is_active, s.expires_at "
             "FROM users u JOIN user_sessions s ON u.id = s.user_id "
             "WHERE s.session_token = ? AND u.is_active = 1 AND s.expires_at > ?",
-            (token, datetime.now()),
+            (token, now),
         ).fetchone()
-        return _row_to_user(row) if row else None
+        if not row:
+            return None
+        # Sliding renewal: extend session when less than half TTL remains
+        # (avoids SQLite writes on every request while keeping active users signed in).
+        with suppress(Exception):
+            exp_raw = row["expires_at"]
+            exp_dt = exp_raw if isinstance(exp_raw, datetime) else datetime.fromisoformat(str(exp_raw))
+            if (exp_dt - now) < timedelta(hours=SESSION_TTL_HOURS / 2):
+                conn.execute(
+                    "UPDATE user_sessions SET expires_at = ? WHERE session_token = ?",
+                    (now + timedelta(hours=SESSION_TTL_HOURS), token),
+                )
+                conn.commit()
+        return _row_to_user(row)
     finally:
         conn.close()
 

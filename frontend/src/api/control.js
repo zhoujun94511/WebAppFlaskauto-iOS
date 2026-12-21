@@ -20,4 +20,6 @@ export const controlApi = {
   launch: (udid, bundle_id) => http.post(`${base(udid)}/launch`, { bundle_id }),
   terminate: (udid, bundle_id) =>
     http.post(`${base(udid)}/terminate`, { bundle_id }),
+  stealthDim: (udid, enable) =>
+    http.post(`${base(udid)}/stealth-dim`, enable === undefined ? {} : { enable }),
 };

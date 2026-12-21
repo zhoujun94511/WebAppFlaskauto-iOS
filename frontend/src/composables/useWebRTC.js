@@ -76,14 +76,19 @@ export function useWebRTC(udid) {
   function _waitIceComplete(peer) {
     if (peer.iceGatheringState === "complete") return Promise.resolve();
     return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        peer.removeEventListener("icegatheringstatechange", check);
+        resolve();
+      };
       const check = () => {
-        if (peer.iceGatheringState === "complete") {
-          peer.removeEventListener("icegatheringstatechange", check);
-          resolve();
-        }
+        if (peer.iceGatheringState === "complete") finish();
       };
       peer.addEventListener("icegatheringstatechange", check);
-      setTimeout(resolve, 2000); // safety: don't hang if it stalls
+      const timer = setTimeout(finish, 2000); // safety: don't hang if it stalls
     });
   }
 

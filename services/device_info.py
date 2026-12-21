@@ -17,6 +17,7 @@ import inspect
 import json
 from typing import Optional
 
+from ios.wifi_pairing import is_wifi_paired
 from services.command_runner import pymobiledevice3_cmd, run_command
 from utils.app_errors import AppError, ErrorCode
 from utils.logging_setup import get_logger
@@ -79,16 +80,40 @@ def _gather_inproc(udid: str) -> tuple[dict, dict, dict]:
             except (PyMobileDevice3Exception, OSError):
                 pass
 
-    return asyncio.run(_run())
+    return asyncio.run(asyncio.wait_for(_run(), timeout=12.0))
+
+
+def _gather_from_rsd(udid: str) -> Optional[tuple[dict, dict, dict]]:
+    """Best-effort device info over an active CoreDevice RSD session (works over Wi-Fi)."""
+    try:
+        from services import get_adapter
+
+        sess = get_adapter().active_rsd_session(udid)
+    except (ImportError, RuntimeError, AttributeError):
+        return None
+    if sess is None or sess.rsd is None:
+        return None
+    allv = dict(getattr(sess.rsd, "all_values", None) or {})
+    return allv, {}, {}
 
 
 def _gather(udid: str) -> tuple[dict, dict, dict]:
     """Return (values, battery, disk). Prefers one in-process lockdown
-    connection; on any error (event loop already running, platform quirk, …)
-    falls back to the slower-but-proven per-domain subprocess CLI."""
+    connection (or active Wi-Fi RSD session); on any error falls back to the
+    slower-but-proven per-domain subprocess CLI."""
+    from services.runtime_state import state
+
+    dev = state.get_device(udid)
+    if dev is not None and dev.connection_type == "wifi":
+        rsd_res = _gather_from_rsd(udid)
+        if rsd_res is not None:
+            return rsd_res
     try:
         return _gather_inproc(udid)
     except Exception as exc:
+        rsd_res = _gather_from_rsd(udid)
+        if rsd_res is not None:
+            return rsd_res
         _log.debug("in-process lockdown failed for %s (%s); using subprocess CLI", udid, exc)
         return (
             _lockdown_values(udid),
@@ -135,7 +160,8 @@ def collect(udid: str) -> dict:
         "timezone": vals.get("TimeZone", ""),
         "phone_number": vals.get("PhoneNumber", ""),
         "device_class": vals.get("DeviceClass", ""),
-        "connection": "usb",  # this project is USB-only
+        "connection": dev.connection_type if dev else "usb",
+        "wifi_paired": is_wifi_paired(udid),
         "developer_mode": dev.developer_mode if dev else "unknown",
         "trusted": bool(dev.trusted) if dev else False,
         "wda_running": bool(dev.wda_running) if dev else False,

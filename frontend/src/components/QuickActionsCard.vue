@@ -1,22 +1,22 @@
 <template>
-  <div class="card">
-    <strong>{{ t("quick.title") }}</strong>
-
-    <!-- Accessibility software-button toggles via go-ios.
-         (Directional D-pad lives in the device-card footer — summoned there.) -->
-    <label class="muted" style="font-size: 0.72rem; display: block; margin-top: 10px">{{ t("quick.accessibility") }}</label>
-    <div class="row" style="flex-wrap: wrap; gap: 6px; margin-top: 4px">
-      <button @click="toggleA11y('assistivetouch')">{{ t("quick.assistiveTouch") }}</button>
-      <button @click="toggleA11y('voiceover')">{{ t("quick.voiceOver") }}</button>
-      <button @click="toggleA11y('zoom')">{{ t("quick.zoom") }}</button>
+  <section class="qa-group">
+    <div class="qa-head">
+      <Accessibility :size="14" />
+      <span>{{ t("quick.accessibility") }}</span>
     </div>
-  </div>
+    <div class="qa-grid">
+      <NButton size="small" secondary @click="toggleA11y('assistivetouch')">{{ t("quick.assistiveTouch") }}</NButton>
+      <NButton size="small" secondary @click="toggleA11y('voiceover')">{{ t("quick.voiceOver") }}</NButton>
+      <NButton size="small" secondary @click="toggleA11y('zoom')">{{ t("quick.zoom") }}</NButton>
+    </div>
+  </section>
 </template>
 
 <script setup>
+import { NButton } from "naive-ui";
+import { Accessibility } from "lucide-vue-next";
 import { useControl } from "../composables/useControl";
 import { useUiI18n } from "../composables/useUiI18n";
-
 import { useToast } from "../composables/useToast";
 
 const props = defineProps({ udid: { type: String, required: true } });
@@ -34,3 +34,28 @@ async function toggleA11y(feature) {
   if (r) toast(`${t(A11Y_LABEL[feature])} · ${r.enabled ? t("quick.on") : t("quick.off")}`);
 }
 </script>
+
+<style scoped>
+.qa-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.qa-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.qa-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+</style>

@@ -19,6 +19,9 @@ class IOSDevice:
     developer_mode: str = "unknown"  # "on" | "off" | "unknown"
     trusted: bool = False
     wda_running: bool = False
+    control_backend: str = ""       # "coredevice" | "wda" | ""
+    connection_type: str = "usb"    # "usb" | "wifi"
+    capabilities: dict = field(default_factory=dict)
     local_wda_port: Optional[int] = None
     screen_width: Optional[int] = None
     screen_height: Optional[int] = None
@@ -44,6 +47,8 @@ class IOSDevice:
         self.name = other.name or self.name
         self.product_type = other.product_type or self.product_type
         self.ios_version = other.ios_version or self.ios_version
+        if other.connection_type:
+            self.connection_type = other.connection_type
         # NOTE: do NOT copy `other.connected` / wda_running / local_wda_port /
         # streaming — those are app-level RUNTIME state owned by connect()/
         # disconnect(). A periodic rescan (which always reports connected=False)
@@ -52,6 +57,8 @@ class IOSDevice:
         if other.developer_mode != "unknown":
             self.developer_mode = other.developer_mode
         self.trusted = other.trusted or self.trusted
+        if not self.connected and other.capabilities:
+            self.capabilities = dict(other.capabilities)
         if other.screen_width:
             self.screen_width = other.screen_width
         if other.screen_height:
@@ -82,11 +89,14 @@ class IOSDevice:
         # the WDA forward; otherwise the UI thinks it's already connected and
         # skips connect(), so WebDriverAgent never launches.
         reachable = bool(pick("ConnectionType", "connected", default="")) or bool(udid)
+        conn_raw = str(pick("ConnectionType", "connection_type", default="usb")).lower()
+        conn_type = "wifi" if conn_raw in ("network", "wifi") else "usb"
         return IOSDevice(
             udid=str(udid),
             name=str(name) or str(udid),
             product_type=str(product_type),
             ios_version=str(ios_version),
+            connection_type=conn_type,
             connected=False,
             trusted=bool(info.get("trusted", reachable)),
         )

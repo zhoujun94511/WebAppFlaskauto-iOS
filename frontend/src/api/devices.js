@@ -11,5 +11,10 @@ export const devicesApi = {
     http.post(`/api/devices/${encodeURIComponent(udid)}/disconnect`),
   wdaStatus: (udid) =>
     http.post(`/api/devices/${encodeURIComponent(udid)}/wda/status`),
+  prepareWifi: (udid) =>
+    http.post(`/api/devices/${encodeURIComponent(udid)}/wifi/prepare`),
+  disableWifi: (udid) =>
+    http.post(`/api/devices/${encodeURIComponent(udid)}/wifi/disable`),
+  discoverWifi: () => http.get(`/api/devices/wifi/discover`),
   health: () => http.get(`/api/health`),
 };

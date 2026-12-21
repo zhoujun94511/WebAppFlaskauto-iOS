@@ -1,4 +1,4 @@
-﻿"""WebAppFlaskauto-iOS 鈥?Flask + Flask-SocketIO entry point.
+"""WebAppFlaskauto-iOS 鈥?Flask + Flask-SocketIO entry point.
 
 Mirrors the Android WebAppFlaskscrcpy backend conventions:
   * Socket.IO with ``async_mode="threading"`` (NOT eventlet/gevent) so a
@@ -46,6 +46,15 @@ def load_config() -> dict:
         "FRONTEND_PORT": int(g("FRONTEND_PORT", "5173")),
         "OPEN_BROWSER": g("OPEN_BROWSER", "1"),
         "IOS_ENABLED": g("IOS_ENABLED", "1"),
+        # Control backend: "auto" (iOS 27+ uses zero-WDA CoreDevice when
+        # automation is off; older iOS uses WDA), "coredevice", or "wda".
+        "IOS_CONTROL_MODE": g("IOS_CONTROL_MODE", "auto"),
+        # UI automation panel/API (requires WDA); off by default for zero-WDA UX.
+        "IOS_ENABLE_AUTOMATION": g("IOS_ENABLE_AUTOMATION", "0"),
+        # CoreDevice AAC-ELD audio stream decoded via PyAV (iOS 27+ HEVC mode).
+        "IOS_ENABLE_AUDIO": g("IOS_ENABLE_AUDIO", "1"),
+        # Optional passcode for automatic wake+unlock when a CoreDevice device locks.
+        "IOS_AUTO_UNLOCK_PASSCODE": g("IOS_AUTO_UNLOCK_PASSCODE", ""),
         "IOS_COMMAND_TIMEOUT": int(g("IOS_COMMAND_TIMEOUT", "15")),
         "IOS_WDA_REMOTE_PORT": int(g("IOS_WDA_REMOTE_PORT", "8100")),
         "IOS_LOCAL_PORT_START": int(g("IOS_LOCAL_PORT_START", "18100")),
@@ -83,6 +92,11 @@ def load_config() -> dict:
         "IOS_WEBRTC_MAX_BITRATE": int(g("IOS_WEBRTC_MAX_BITRATE", "6000000")),
         "SOCKETIO_PING_TIMEOUT": int(g("SOCKETIO_PING_TIMEOUT", "60")),
         "SOCKETIO_PING_INTERVAL": int(g("SOCKETIO_PING_INTERVAL", "25")),
+        "IOS_MAX_UPLOAD_MB": int(g("IOS_MAX_UPLOAD_MB", "1024")),
+        # Optional private HTTPS (unlocks WebCodecs HEVC on LAN IP addresses).
+        "HTTPS_ENABLED": g("HTTPS_ENABLED", "0"),
+        "HTTPS_CERT_FILE": g("HTTPS_CERT_FILE", "certs/server.crt"),
+        "HTTPS_KEY_FILE": g("HTTPS_KEY_FILE", "certs/server.key"),
     }
 
 
@@ -127,6 +141,9 @@ def create_app():
     config = load_config()
     flask_app = Flask(__name__, static_folder=None)
     flask_app.config.update(config)
+    max_mb = int(config.get("IOS_MAX_UPLOAD_MB", 1024) or 0)
+    if max_mb > 0:
+        flask_app.config["MAX_CONTENT_LENGTH"] = max_mb * 1024 * 1024
     flask_app.secret_key = config["SECRET_KEY"]  # signs the session cookie
 
     # Multi-user auth + reservations DB (idempotent; wipes sessions/holds on boot).
@@ -350,7 +367,19 @@ if __name__ == "__main__":
     install_process_lifecycle()
     host = app.config["HOST"]
     port = app.config["PORT"]
-    _log.info("Serving on http://%s:%d", host, port)
-    socketio.run(app, host=host, port=port, allow_unsafe_werkzeug=True)
+    https_on = str(app.config.get("HTTPS_ENABLED", "0")).strip().lower() in ("1", "true", "yes")
+    run_kwargs = {"host": host, "port": port, "allow_unsafe_werkzeug": True}
+    if https_on:
+        from utils.tls_cert import ensure_self_signed_cert
+
+        cert_file, key_file = ensure_self_signed_cert(
+            app.config.get("HTTPS_CERT_FILE"),
+            app.config.get("HTTPS_KEY_FILE"),
+        )
+        run_kwargs["ssl_context"] = (str(cert_file), str(key_file))
+        _log.info("Serving on https://%s:%d (cert=%s)", host, port, cert_file)
+    else:
+        _log.info("Serving on http://%s:%d", host, port)
+    socketio.run(app, **run_kwargs)
 
 

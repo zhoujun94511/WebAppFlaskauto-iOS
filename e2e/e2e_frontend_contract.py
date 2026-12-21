@@ -46,7 +46,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def _ok(r: requests.Response) -> dict:
     try:
         return r.json()
-    except Exception:
+    except ValueError:
         return {}
 
 
@@ -116,22 +116,28 @@ def run(base: str, udid_arg: str | None) -> None:
           ctrl2.status_code == 403 and _ok(ctrl2).get("code") == "RESERVATION_DENIED",
           f"HTTP {ctrl2.status_code} {_ok(ctrl2).get('code')}")
 
-    print("\n=== 5) owner connect (auto WDA) ===", flush=True)
+    print("\n=== 5) owner connect (CoreDevice or WDA) ===", flush=True)
     t0 = time.time()
     cn = _ok(s.post(base + f"/api/devices/{udid}/connect", timeout=150))
     dev = (cn.get("data") or {}).get("device") or {}
+    core = dev.get("control_backend") == "coredevice"
     check("connect success", cn.get("success") is True, f"{time.time()-t0:.1f}s")
     check("device connected", dev.get("connected") is True)
-    check("WDA running", dev.get("wda_running") is True)
+    check(
+        "control backend ready",
+        dev.get("wda_running") is True or core,
+        dev.get("control_backend") or ("wda" if dev.get("wda_running") else "none"),
+    )
 
     print("\n=== 6) owner live stream over socket (useStream) ===", flush=True)
-    st = {"n": 0, "provider": None, "started": False}
+    st = {"n": 0, "hevc": 0, "provider": None, "started": False}
     lk = threading.Lock()
     sio = socketio.Client()
+    provider_req = "auto" if core else "mjpeg"
 
     @sio.event
     def connect():
-        sio.emit("stream:start", {"udid": udid, "provider": "mjpeg", "fps": 12})
+        sio.emit("stream:start", {"udid": udid, "provider": provider_req, "fps": 12})
 
     @sio.on("stream:started")
     def _started(d):
@@ -146,12 +152,26 @@ def run(base: str, udid_arg: str | None) -> None:
             with lk:
                 st["n"] += 1
 
+    @sio.on("stream:hevc")
+    def _hevc(d):
+        if d and d.get("udid") == udid:
+            with lk:
+                st["hevc"] += 1
+
     sio.connect(base, transports=["polling"], headers=cookie)
-    time.sleep(4)
+    deadline = time.time() + (16 if core else 6)
+    while time.time() < deadline:
+        with lk:
+            if st["started"] and ((st["hevc"] if core else st["n"]) > 0):
+                break
+        time.sleep(0.4)
     with lk:
-        n, started, provider = st["n"], st["started"], st["provider"]
+        n, hevc_n, started, provider = st["n"], st["hevc"], st["started"], st["provider"]
     check("stream:started ack received", started is True, f"provider={provider}")
-    check("real MJPEG frames over socket", n > 0, f"{n} frames in 4s")
+    if core:
+        check("real HEVC packets over socket", hevc_n > 0, f"{hevc_n} packets")
+    else:
+        check("real MJPEG frames over socket", n > 0, f"{n} frames")
 
     print("\n=== 7) owner control (useControl) ===", flush=True)
     sc = s.post(base + f"/api/devices/{udid}/screenshot", timeout=20)

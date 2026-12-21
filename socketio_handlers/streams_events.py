@@ -7,6 +7,7 @@ room (done here on stream:start) to receive ``stream:frame`` events.
 from __future__ import annotations
 
 from contextlib import suppress
+import threading
 from typing import cast
 
 from flask import request
@@ -21,6 +22,7 @@ from utils.logging_setup import get_logger
 _log = get_logger(__name__)
 
 _svc: IOSStreamService | None = None
+_svc_lock = threading.Lock()
 
 
 def _sid() -> str:
@@ -30,7 +32,9 @@ def _sid() -> str:
 def _service() -> IOSStreamService:
     global _svc
     if _svc is None:
-        _svc = IOSStreamService(get_adapter().config)
+        with _svc_lock:
+            if _svc is None:
+                _svc = IOSStreamService(get_adapter().config)
     return _svc
 
 
@@ -55,6 +59,7 @@ def register(socketio) -> None:
                 udid,
                 provider=(data or {}).get("provider"),
                 fps=(data or {}).get("fps"),
+                viewer_sid=_sid(),
             )
             socketio.emit("stream:status", status, room=udid)
         except AppError as exc:
@@ -73,9 +78,10 @@ def register(socketio) -> None:
         if not udid:
             return
         state.remove_viewer(udid, _sid())
-        _service().stop_stream(udid)
         leave_room(udid)
-        socketio.emit("stream:stopped", {"udid": udid}, room=udid)
+        if state.viewer_count(udid) == 0:
+            _service().stop_stream(udid)
+        socketio.emit("stream:stopped", {"udid": udid}, room=_sid())
 
     @socketio.on("stream:keyframe")
     def _keyframe(data):

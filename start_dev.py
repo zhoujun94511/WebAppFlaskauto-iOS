@@ -444,8 +444,26 @@ def start_mode(args: argparse.Namespace) -> int:
 
     if not args.no_browser:
         if _wait_until_listening(FRONTEND_PORT, frontend, timeout=30.0):
+            scheme = "http"
+            env_https = os.environ.get("HTTPS_ENABLED", "")
+            if not env_https and (ROOT / ".env").exists():
+                with suppress(OSError):
+                    for line in (ROOT / ".env").read_text(encoding="utf-8", errors="ignore").splitlines():
+                        if line.strip().startswith("HTTPS_ENABLED="):
+                            env_https = line.split("=", 1)[1].strip()
+                            break
+            if env_https.lower() in ("1", "true", "yes"):
+                scheme = "https"
+            open_host = "127.0.0.1"
+            if not args.local_only:
+                with suppress(Exception):
+                    from utils.tls_cert import detect_lan_ips
+
+                    lan_ips = detect_lan_ips()
+                    if lan_ips:
+                        open_host = lan_ips[0]
             with suppress(Exception):
-                webbrowser.open_new_tab(f"http://127.0.0.1:{FRONTEND_PORT}")
+                webbrowser.open_new_tab(f"{scheme}://{open_host}:{FRONTEND_PORT}")
         else:
             _print(f"frontend did not accept connections on {FRONTEND_PORT}; not opening a browser")
 

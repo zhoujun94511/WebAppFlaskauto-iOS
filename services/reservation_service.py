@@ -116,10 +116,10 @@ def claim(device_id: str, user: dict, minutes: int = DEFAULT_RESERVATION_MINUTES
             (device_id, user["id"], user["username"], expires),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except sqlite3.IntegrityError as exc:
         conn.close()
         cur = get(device_id)
-        raise ReservationError(f"设备已被 {cur['username'] if cur else '其他用户'} 占用")
+        raise ReservationError(f"设备已被 {cur['username'] if cur else '其他用户'} 占用") from exc
     finally:
         with suppress(Exception):
             conn.close()

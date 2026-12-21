@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "lucide-vue-next": "^1.0.0",
+    "naive-ui": "^2.45.3",
     "socket.io-client": "^4.7.5",
     "vue": "^3.4.0"
   },

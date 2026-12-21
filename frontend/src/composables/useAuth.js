@@ -1,6 +1,9 @@
 import { computed, reactive } from "vue";
 import { authApi } from "../api/auth";
+import { setUnauthorizedHandler } from "../api/http";
 import { useSocket } from "./useSocket";
+import { useToast } from "./useToast";
+import { useUiI18n } from "./useUiI18n";
 
 // Shared auth state (module singleton).
 const state = reactive({
@@ -9,6 +12,14 @@ const state = reactive({
 });
 
 const isAdmin = computed(() => ["admin", "super_admin"].includes(state.user?.role));
+
+// Auto-return to LoginView when any API call fails with 401 UNAUTHORIZED.
+setUnauthorizedHandler((msg) => {
+  if (!state.user) return;
+  state.user = null;
+  useSocket().reconnect();
+  useToast().push(msg || useUiI18n().t("info.sessionExpired"), "err");
+});
 
 export function useAuth() {
   async function checkAuth() {

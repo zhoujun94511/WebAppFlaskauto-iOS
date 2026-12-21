@@ -43,3 +43,7 @@ class BaseScreenTransport(abc.ABC):
 
     def request_keyframe(self) -> None:
         """Ask the device encoder for a fresh IDR. Default is a no-op."""
+
+    def read_audio(self) -> Optional[bytes]:
+        """Next decoded PCM audio chunk, or None if audio is unsupported/idle."""
+        return None

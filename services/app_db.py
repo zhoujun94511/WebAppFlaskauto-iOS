@@ -77,6 +77,7 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
     return conn
 
 
@@ -93,9 +94,12 @@ def init_db() -> None:
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = get_conn()
         try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA synchronous = NORMAL")
             conn.executescript(_SCHEMA)
-            # Fresh boot: drop stale sessions + reservations.
-            conn.execute("DELETE FROM user_sessions")
+            # Fresh boot: prune expired sessions (keep active logins across restarts)
+            # and clear stale device reservations so no device stays locked.
+            conn.execute("DELETE FROM user_sessions WHERE expires_at < ?", (datetime.now(),))
             conn.execute("DELETE FROM device_reservations")
             for username, email, password, role in SEED_ACCOUNTS:
                 exists = conn.execute(

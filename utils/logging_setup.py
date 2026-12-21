@@ -25,7 +25,12 @@ _LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
 # Third-party loggers that are noisy but rarely actionable here. aioice (pulled
 # in by aiortc/WebRTC) logs an INFO line per failed UDP bind on every virtual
 # NIC during ICE gathering on Windows — quiet it to WARNING.
-_QUIET_LOGGERS = {"aioice.ice": logging.WARNING, "aioice.turn": logging.WARNING}
+_QUIET_LOGGERS = {
+    "aioice.ice": logging.WARNING,
+    "aioice.turn": logging.WARNING,
+    "httpx": logging.WARNING,
+    "httpcore": logging.WARNING,
+}
 
 
 class _BelowWarning(logging.Filter):

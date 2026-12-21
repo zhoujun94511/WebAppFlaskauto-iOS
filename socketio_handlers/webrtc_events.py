@@ -14,7 +14,7 @@ from flask import request
 
 from services import get_adapter
 from services.runtime_state import state
-from utils.app_errors import AppError, ErrorCode
+from utils.app_errors import AppError, ErrorCode, classify_ios_error
 from utils.logging_setup import get_logger
 
 _log = get_logger(__name__)
@@ -32,9 +32,11 @@ def _provider_factory(udid: str):
 
     def factory(recover: bool):
         adapter = get_adapter()
+        reconnected = False
         if not adapter.check_wda(udid):
             adapter.connect(udid)  # re-establish WDA (may raise AppError)
-        if recover:
+            reconnected = True
+        if recover and not reconnected:
             return adapter.fallback_provider(udid)  # screenshot (JPEG)
         try:
             return adapter.make_screen_provider(udid, "mjpeg")
@@ -77,9 +79,12 @@ def register(socketio) -> None:
         except Exception as exc:  # noqa: BLE001 — never crash the worker thread
             state.remove_viewer(udid, sid)
             _log.exception("webrtc:offer failed for %s", udid)
-            socketio.emit("webrtc:error",
-                          {"code": ErrorCode.INTERNAL_ERROR, "message": str(exc), "udid": udid},
-                          room=sid)
+            mapped = classify_ios_error(
+                exc,
+                default_code=ErrorCode.SCREEN_PROVIDER_FAILED,
+                context="WebRTC 建链",
+            )
+            socketio.emit("webrtc:error", {**mapped.to_dict(), "udid": udid}, room=sid)
 
     @socketio.on("webrtc:stop")
     def _stop(data):

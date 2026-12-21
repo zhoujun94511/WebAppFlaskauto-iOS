@@ -3,6 +3,17 @@
 //   failure: { success:false, code, message, detail }
 // Throws an Error (with .code/.detail) on failure so callers can try/catch.
 
+let _onUnauthorized = null;
+export function setUnauthorizedHandler(fn) {
+  _onUnauthorized = typeof fn === "function" ? fn : null;
+}
+
+function _maybeNotifyUnauthorized(status, path, payload) {
+  if (status !== 401 && payload?.code !== "UNAUTHORIZED") return;
+  if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/change-password")) return;
+  if (_onUnauthorized) _onUnauthorized(payload?.message);
+}
+
 async function request(method, path, body) {
   const opts = { method, headers: {} };
   if (body !== undefined) {
@@ -17,6 +28,7 @@ async function request(method, path, body) {
     /* non-JSON */
   }
   if (!res.ok || payload.success === false) {
+    _maybeNotifyUnauthorized(res.status, path, payload);
     const err = new Error(payload.message || `Request failed (${res.status})`);
     err.code = payload.code || "HTTP_ERROR";
     err.detail = payload.detail || {};
@@ -36,6 +48,7 @@ async function postForm(path, formData) {
     /* non-JSON */
   }
   if (!res.ok || payload.success === false) {
+    _maybeNotifyUnauthorized(res.status, path, payload);
     const err = new Error(payload.message || `Request failed (${res.status})`);
     err.code = payload.code || "HTTP_ERROR";
     err.detail = payload.detail || {};

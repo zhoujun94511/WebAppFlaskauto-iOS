@@ -14,7 +14,6 @@ import sys as _sys
 from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))  # project root for utils./app imports
 
-import os
 import subprocess
 import sys
 import threading
@@ -26,7 +25,7 @@ from typing import cast
 import requests
 import socketio
 
-from e2e_common import admin_session
+from e2e_common import admin_session, disconnect_connected, isolated_backend_env
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT, TUNNEL_PORT = 5098, 28298
@@ -47,9 +46,10 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def start_backend() -> subprocess.Popen:
-    env = os.environ.copy()
-    env.update(PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
-               IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18400")
+    env = isolated_backend_env(
+        PORT=str(PORT), HOST="127.0.0.1", OPEN_BROWSER="0",
+        IOS_GOIOS_TUNNEL_INFO_PORT=str(TUNNEL_PORT), IOS_LOCAL_PORT_START="18400",
+    )
     print(f"[boot] backend on :{PORT}…", flush=True)
     p = subprocess.Popen([sys.executable, "app.py"], cwd=str(ROOT), env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -92,6 +92,13 @@ def run() -> None:
             with lock:
                 counts[u] = counts.get(u, 0) + 1
 
+    @sio.on("stream:hevc")
+    def _h(d):
+        u = d.get("udid") if d else None
+        if u:
+            with lock:
+                counts[u] = counts.get(u, 0) + 1
+
     sio.connect(BASE, transports=["polling"], headers=COOKIE)
 
     def n(u):
@@ -103,8 +110,8 @@ def run() -> None:
 
     print("\n=== device A: connect + stream ===", flush=True)
     connect(a)
-    sio.emit("stream:start", {"udid": a, "provider": "mjpeg", "fps": 12})
-    time.sleep(4)
+    sio.emit("stream:start", {"udid": a, "provider": "auto", "fps": 12})
+    time.sleep(8)
     check("A streams", n(a) > 0, f"{n(a)} frames")
 
     print("\n=== STOP A must be clean (no auto-resurrect) ===", flush=True)
@@ -116,16 +123,16 @@ def run() -> None:
 
     print("\n=== switch to B ===", flush=True)
     connect(b)
-    sio.emit("stream:start", {"udid": b, "provider": "mjpeg", "fps": 12})
-    time.sleep(4)
+    sio.emit("stream:start", {"udid": b, "provider": "auto", "fps": 12})
+    time.sleep(8)
     check("B streams after switch", n(b) > 0, f"{n(b)} frames")
 
     print("\n=== switch back to A (re-stream in same process) ===", flush=True)
     sio.emit("stream:stop", {"udid": b})
     time.sleep(1)
     a0 = n(a)
-    sio.emit("stream:start", {"udid": a, "provider": "mjpeg", "fps": 12})
-    time.sleep(6)
+    sio.emit("stream:start", {"udid": a, "provider": "auto", "fps": 12})
+    time.sleep(8)
     check("A re-streams after switching back", n(a) > a0, f"{a0} -> {n(a)}")
 
     sio.emit("stream:stop", {"udid": a})
@@ -140,6 +147,8 @@ def main() -> int:
     try:
         run()
     finally:
+        with suppress(Exception):
+            disconnect_connected(_session(), BASE)
         teardown(p)
     print("\n" + "=" * 50, flush=True)
     print(f"RESULT: {'PASS' if not _fails else 'FAIL ' + str(_fails)}", flush=True)

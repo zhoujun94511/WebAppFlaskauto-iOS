@@ -69,8 +69,9 @@ class DeviceWatcher:
             _log.info("device connected: %s", added)
         if removed:
             _log.info("device disconnected: %s", removed)
-        for udid in removed:
-            self._on_removed(udid)
+        # NOTE: IOSAdapter.discover() already tears down removed devices under
+        # its per-device lock; do not call disconnect() a second time here or a
+        # fast replug could race with a stale teardown.
         self._last = current
         # Broadcast the fresh list (same shape as devices:list/refresh) so every
         # tab updates its grid/strip immediately.

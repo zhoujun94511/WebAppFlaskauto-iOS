@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 
@@ -34,4 +35,7 @@ def health():
         "pymobiledevice3_available": adapter.is_backend_available(),
         "webrtc_enabled": bool(getattr(adapter, "webrtc", None) and adapter.webrtc.enabled),
         "hevc_available": _hevc_available(),
+        "control_mode": str(getattr(adapter, "control_mode", None) or os.getenv("IOS_CONTROL_MODE", "auto")),
+        "audio_enabled": str(os.getenv("IOS_ENABLE_AUDIO", "1")).strip().lower() not in ("0", "false", "no"),
+        "automation_enabled": bool(getattr(adapter, "automation_enabled", False)),
     }
